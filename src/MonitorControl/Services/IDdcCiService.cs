@@ -3,10 +3,26 @@ using MonitorControl.Models;
 namespace MonitorControl.Services;
 
 /// <summary>
+/// モニター初期スキャン時に単一ハンドルセッションで取得した DDC/CI スナップショットです。
+/// </summary>
+public sealed record MonitorDdcSnapshot(
+    VcpFeatureValue? Brightness,
+    VcpFeatureValue? Contrast,
+    VcpFeatureValue? InputSource,
+    string? Capabilities);
+
+/// <summary>
 /// DDC/CI プロトコルによる VCP 制御を提供するサービスインターフェースです。
 /// </summary>
 public interface IDdcCiService : IDisposable
 {
+    /// <summary>
+    /// 単一の物理モニターハンドルセッション内で、輝度・コントラスト・入力ソース・Capabilities をまとめて取得します。
+    /// </summary>
+    Task<MonitorDdcSnapshot> ReadInitialSnapshotAsync(
+        nint monitorHandle,
+        uint physicalMonitorIndex,
+        CancellationToken cancellationToken = default);
     /// <summary>
     /// 指定した物理モニターから VCP 機能の現在値・最大値を読み取ります。
     /// </summary>

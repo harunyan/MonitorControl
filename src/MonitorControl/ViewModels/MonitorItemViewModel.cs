@@ -246,6 +246,26 @@ public sealed partial class MonitorItemViewModel : ObservableObject
 
         try
         {
+            // 無駄なブラックアウト（再同期）を防ぐため、送信前に現在の入力コードを確認する
+            var latestInput = await _ddcCiService.GetVcpFeatureAsync(
+                Info.MonitorHandle,
+                Info.PhysicalMonitorIndex,
+                VcpCode.InputSource);
+
+            var activeCode = latestInput?.CurrentValue ?? _currentInputCode;
+            if (activeCode.HasValue && activeCode.Value == target.Code)
+            {
+                _currentInputCode = target.Code;
+                foreach (var item in InputSources)
+                {
+                    item.IsCurrent = item.Code == target.Code;
+                }
+
+                RefreshInputSourceDisplay();
+                StatusText = $"すでに {target.DisplayLabel} が選択されています（切替スキップ）";
+                return;
+            }
+
             var success = await _ddcCiService.SetVcpFeatureAsync(
                 Info.MonitorHandle,
                 Info.PhysicalMonitorIndex,

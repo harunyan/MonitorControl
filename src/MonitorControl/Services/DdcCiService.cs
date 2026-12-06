@@ -21,6 +21,62 @@ public sealed class DdcCiService : IDdcCiService
     private bool _disposed;
 
     /// <inheritdoc />
+    public async Task<MonitorDdcSnapshot> ReadInitialSnapshotAsync(
+        nint monitorHandle,
+        uint physicalMonitorIndex,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        var gate = GetMonitorLock(monitorHandle, physicalMonitorIndex);
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await Task.Run(() =>
+            {
+                using var scope = PhysicalMonitorScope.TryCreate(monitorHandle);
+                if (scope is null || !scope.TryGetHandle(physicalMonitorIndex, out var physicalHandle))
+                {
+                    return new MonitorDdcSnapshot(null, null, null, null);
+                }
+
+                var brightness = ExecuteWithRetry(
+                    () => TryReadVcpFromHandle(physicalHandle, VcpCode.Brightness),
+                    cancellationToken);
+
+                if (brightness is null)
+                {
+                    return new MonitorDdcSnapshot(null, null, null, null);
+                }
+
+                Thread.Sleep(30);
+                var contrast = ExecuteWithRetry(
+                    () => TryReadVcpFromHandle(physicalHandle, VcpCode.Contrast),
+                    cancellationToken);
+
+                Thread.Sleep(30);
+                var inputSource = ExecuteWithRetry(
+                    () => TryReadVcpFromHandle(physicalHandle, VcpCode.InputSource),
+                    cancellationToken);
+
+                // 連続 VCP 読み取り後に十分な間隔を空けてから Capabilities を取得する
+                Thread.Sleep(150);
+                var capabilities = ExecuteWithRetry(
+                    () => TryReadCapabilitiesFromHandle(physicalHandle),
+                    cancellationToken,
+                    maxRetryCount: 5,
+                    retryDelay: TimeSpan.FromMilliseconds(200));
+
+                return new MonitorDdcSnapshot(brightness, contrast, inputSource, capabilities);
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
     public async Task<VcpFeatureValue?> GetVcpFeatureAsync(
         nint monitorHandle,
         uint physicalMonitorIndex,
@@ -155,8 +211,8 @@ public sealed class DdcCiService : IDdcCiService
                 () => ExecuteWithRetry(
                     () => TryReadCapabilities(monitorHandle, physicalMonitorIndex),
                     cancellationToken,
-                    maxRetryCount: 4,
-                    retryDelay: TimeSpan.FromMilliseconds(120)),
+                    maxRetryCount: 5,
+                    retryDelay: TimeSpan.FromMilliseconds(180)),
                 cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -179,6 +235,13 @@ public sealed class DdcCiService : IDdcCiService
             return null;
         }
 
+        return TryReadVcpFromHandle(physicalHandle, vcpCode);
+    }
+
+    private static unsafe VcpFeatureValue? TryReadVcpFromHandle(
+        Windows.Win32.Foundation.HANDLE physicalHandle,
+        byte vcpCode)
+    {
         MC_VCP_CODE_TYPE vcpType;
         uint currentValue = 0;
         uint maxValue = 0;
@@ -221,13 +284,18 @@ public sealed class DdcCiService : IDdcCiService
             return null;
         }
 
+        return TryReadCapabilitiesFromHandle(physicalHandle);
+    }
+
+    private static unsafe string? TryReadCapabilitiesFromHandle(Windows.Win32.Foundation.HANDLE physicalHandle)
+    {
         uint length = 0;
         if (PInvoke.GetCapabilitiesStringLength(physicalHandle, &length) == 0 || length == 0)
         {
             return null;
         }
 
-        var buffer = new byte[length];
+        var buffer = new byte[length + 1];
         fixed (byte* pBuffer = buffer)
         {
             if (PInvoke.CapabilitiesRequestAndCapabilitiesReply(
@@ -240,7 +308,7 @@ public sealed class DdcCiService : IDdcCiService
         }
 
         // NULL 終端を除いて ASCII 文字列へ変換
-        return Encoding.ASCII.GetString(buffer).TrimEnd('\0');
+        return Encoding.ASCII.GetString(buffer, 0, (int)length).TrimEnd('\0');
     }
 
     private static T? ExecuteWithRetry<T>(

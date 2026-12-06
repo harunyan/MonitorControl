@@ -211,6 +211,15 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             var detected = await _monitorService.GetMonitorsAsync();
 
+            // 旧 ID（\\.\DISPLAYx#0）で保存された設定があれば新しい EDID ID へ引き継ぐ
+            foreach (var info in detected)
+            {
+                var legacyId = $"{info.DeviceName}#{info.PhysicalMonitorIndex}";
+                _settingsService.MigrateMonitorSettingsIfNeeded(legacyId, info.Id);
+            }
+
+            await _settingsService.SaveAsync();
+
             // 保存された SortOrder に従って並び替え（未保存のものは元の検出順を維持）
             var ordered = detected
                 .Select((info, originalIndex) => new

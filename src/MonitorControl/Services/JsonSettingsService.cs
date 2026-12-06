@@ -45,6 +45,66 @@ public sealed class JsonSettingsService : ISettingsService
     }
 
     /// <inheritdoc />
+    public void MigrateMonitorSettingsIfNeeded(string legacyMonitorId, string newMonitorId)
+    {
+        if (string.Equals(legacyMonitorId, newMonitorId, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (!Current.Monitors.TryGetValue(legacyMonitorId, out var legacy))
+        {
+            return;
+        }
+
+        var target = GetOrCreateMonitorSettings(newMonitorId);
+
+        // 新 ID に未設定の項目があれば旧 ID からマージして引き継ぐ
+        target.SortOrder ??= legacy.SortOrder;
+
+        if (Math.Abs(target.BrightnessScaleMultiplier - 1.0) < 0.001
+            && Math.Abs(legacy.BrightnessScaleMultiplier - 1.0) >= 0.001)
+        {
+            target.BrightnessScaleMultiplier = legacy.BrightnessScaleMultiplier;
+        }
+
+        foreach (var (code, name) in legacy.InputCustomNames)
+        {
+            target.InputCustomNames.TryAdd(code, name);
+        }
+
+        if (target.InputOrder.Count == 0 && legacy.InputOrder.Count > 0)
+        {
+            target.InputOrder = [.. legacy.InputOrder];
+        }
+
+        foreach (var code in legacy.CachedInputCodes)
+        {
+            if (!target.CachedInputCodes.Contains(code))
+            {
+                target.CachedInputCodes.Add(code);
+            }
+        }
+
+        // ホットキー設定内の旧モニター ID 参照も新 ID へ移行する
+        foreach (var hotkey in Current.Hotkeys)
+        {
+            if (string.Equals(hotkey.TargetMonitorId, legacyMonitorId, StringComparison.OrdinalIgnoreCase))
+            {
+                hotkey.TargetMonitorId = newMonitorId;
+            }
+
+            if (hotkey.TargetInputsByMonitor.TryGetValue(legacyMonitorId, out var targetInput))
+            {
+                hotkey.TargetInputsByMonitor.Remove(legacyMonitorId);
+                hotkey.TargetInputsByMonitor.TryAdd(newMonitorId, targetInput);
+            }
+        }
+
+        Current.Monitors.Remove(legacyMonitorId);
+    }
+
+    /// <inheritdoc />
     public async Task SaveAsync(CancellationToken cancellationToken = default)
     {
         await _saveLock.WaitAsync(cancellationToken).ConfigureAwait(false);

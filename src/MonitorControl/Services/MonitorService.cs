@@ -39,15 +39,27 @@ public sealed class MonitorService : IMonitorService
         var rawMonitors = await Task.Run(EnumerateRawMonitors, cancellationToken).ConfigureAwait(false);
         var monitors = new List<DisplayMonitorInfo>(rawMonitors.Count);
 
+        var usedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var index = 1;
         foreach (var raw in rawMonitors)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
+            var baseKey = !string.IsNullOrWhiteSpace(raw.StableHardwareKey)
+                ? raw.StableHardwareKey
+                : raw.DeviceName;
+            var candidateId = $"{baseKey}#{raw.PhysicalIndex}";
+            var uniqueId = candidateId;
+            var suffix = 2;
+            while (!usedIds.Add(uniqueId))
+            {
+                uniqueId = $"{candidateId}-{suffix++}";
+            }
+
             var info = new DisplayMonitorInfo
             {
                 Index = index++,
-                Id = $"{raw.DeviceName}#{raw.PhysicalIndex}",
+                Id = uniqueId,
                 DeviceName = raw.DeviceName,
                 FriendlyName = raw.FriendlyName,
                 PhysicalDescription = raw.PhysicalDescription,
@@ -57,41 +69,21 @@ public sealed class MonitorService : IMonitorService
                 IsPrimary = raw.IsPrimary
             };
 
-            // DDC/CI で輝度を読み取り、対応可否を判定する
-            var brightness = await _ddcCiService.GetVcpFeatureAsync(
+            // 単一の物理モニターセッションで輝度・コントラスト・入力ソース・Capabilities をまとめて取得する
+            var snapshot = await _ddcCiService.ReadInitialSnapshotAsync(
                 info.MonitorHandle,
                 info.PhysicalMonitorIndex,
-                VcpCode.Brightness,
                 cancellationToken).ConfigureAwait(false);
 
-            if (brightness is not null)
+            if (snapshot.Brightness is not null)
             {
                 info.IsDdcSupported = true;
-                info.Brightness = brightness;
+                info.Brightness = snapshot.Brightness;
+                info.Contrast = snapshot.Contrast;
+                info.InputSource = snapshot.InputSource;
+                info.RawCapabilities = snapshot.Capabilities;
 
-                // 輝度が取得できた場合のみコントラスト・入力ソース・Capabilities も取得
-                info.Contrast = await _ddcCiService.GetVcpFeatureAsync(
-                    info.MonitorHandle,
-                    info.PhysicalMonitorIndex,
-                    VcpCode.Contrast,
-                    cancellationToken).ConfigureAwait(false);
-
-                info.InputSource = await _ddcCiService.GetVcpFeatureAsync(
-                    info.MonitorHandle,
-                    info.PhysicalMonitorIndex,
-                    VcpCode.InputSource,
-                    cancellationToken).ConfigureAwait(false);
-
-                // 連続 VCP 読み取り直後は一部モニターが Capabilities 応答を取りこぼすため短く待機する
-                await Task.Delay(80, cancellationToken).ConfigureAwait(false);
-
-                var capabilities = await _ddcCiService.GetCapabilitiesAsync(
-                    info.MonitorHandle,
-                    info.PhysicalMonitorIndex,
-                    cancellationToken).ConfigureAwait(false);
-
-                info.RawCapabilities = capabilities;
-                var parsedInputs = VcpCapabilitiesParser.ParseInputSources(capabilities).ToList();
+                var parsedInputs = VcpCapabilitiesParser.ParseInputSources(snapshot.Capabilities).ToList();
                 if (info.InputSource is not null
                     && parsedInputs.All(opt => opt.Code != info.InputSource.CurrentValue))
                 {
@@ -122,7 +114,7 @@ public sealed class MonitorService : IMonitorService
 
     private static unsafe List<RawMonitorEntry> EnumerateRawMonitors()
     {
-        var friendlyNames = GetFriendlyNamesByDeviceName();
+        var targetMetadata = GetTargetMetadataByDeviceName();
         var entries = new List<RawMonitorEntry>();
 
         PInvoke.EnumDisplayMonitors(
@@ -147,15 +139,17 @@ public sealed class MonitorService : IMonitorService
 
                 var deviceName = monitorInfo.szDevice.ToString().TrimEnd('\0');
                 var isPrimary = (monitorInfo.monitorInfo.dwFlags & MonitorInfoPrimaryFlag) != 0;
+                targetMetadata.TryGetValue(deviceName, out var meta);
 
                 using var scope = PhysicalMonitorScope.TryCreate((nint)hMonitor.Value);
                 if (scope is null || scope.Monitors.Count == 0)
                 {
-                    var fallbackName = friendlyNames.GetValueOrDefault(deviceName, deviceName);
+                    var fallbackName = !string.IsNullOrWhiteSpace(meta?.FriendlyName) ? meta.FriendlyName : deviceName;
                     entries.Add(new RawMonitorEntry(
                         deviceName,
                         fallbackName,
                         "Generic Monitor",
+                        meta?.StableHardwareKey,
                         (nint)hMonitor.Value,
                         0,
                         bounds,
@@ -166,14 +160,15 @@ public sealed class MonitorService : IMonitorService
                 for (uint i = 0; i < scope.Monitors.Count; i++)
                 {
                     var physicalDesc = scope.Monitors[(int)i].szPhysicalMonitorDescription.ToString().TrimEnd('\0');
-                    var friendlyName = friendlyNames.TryGetValue(deviceName, out var mappedName) && !string.IsNullOrWhiteSpace(mappedName)
-                        ? mappedName
+                    var friendlyName = !string.IsNullOrWhiteSpace(meta?.FriendlyName)
+                        ? meta.FriendlyName
                         : (!string.IsNullOrWhiteSpace(physicalDesc) ? physicalDesc : deviceName);
 
                     entries.Add(new RawMonitorEntry(
                         deviceName,
                         friendlyName,
                         physicalDesc,
+                        meta?.StableHardwareKey,
                         (nint)hMonitor.Value,
                         i,
                         bounds,
@@ -187,9 +182,9 @@ public sealed class MonitorService : IMonitorService
         return entries;
     }
 
-    private static unsafe Dictionary<string, string> GetFriendlyNamesByDeviceName()
+    private static unsafe Dictionary<string, DisplayTargetMetadata> GetTargetMetadataByDeviceName()
     {
-        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var map = new Dictionary<string, DisplayTargetMetadata>(StringComparer.OrdinalIgnoreCase);
 
         if (PInvoke.GetDisplayConfigBufferSizes(
                 QUERY_DISPLAY_CONFIG_FLAGS.QDC_ONLY_ACTIVE_PATHS,
@@ -255,10 +250,12 @@ public sealed class MonitorService : IMonitorService
 
             var gdiDeviceName = sourceName.viewGdiDeviceName.ToString().TrimEnd('\0');
             var friendlyName = targetName.monitorFriendlyDeviceName.ToString().TrimEnd('\0');
+            var devicePath = targetName.monitorDevicePath.ToString().TrimEnd('\0');
+            var stableKey = EdidParser.TryGetStableHardwareKey(devicePath);
 
-            if (!string.IsNullOrWhiteSpace(gdiDeviceName) && !string.IsNullOrWhiteSpace(friendlyName))
+            if (!string.IsNullOrWhiteSpace(gdiDeviceName))
             {
-                map[gdiDeviceName] = friendlyName;
+                map[gdiDeviceName] = new DisplayTargetMetadata(friendlyName, stableKey);
             }
         }
 
@@ -277,10 +274,13 @@ public sealed class MonitorService : IMonitorService
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
     }
 
+    private sealed record DisplayTargetMetadata(string? FriendlyName, string? StableHardwareKey);
+
     private sealed record RawMonitorEntry(
         string DeviceName,
         string FriendlyName,
         string PhysicalDescription,
+        string? StableHardwareKey,
         nint MonitorHandle,
         uint PhysicalIndex,
         MonitorBounds Bounds,
