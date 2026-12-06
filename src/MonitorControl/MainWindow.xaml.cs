@@ -1,5 +1,7 @@
-﻿using System.Windows;
+﻿using System.ComponentModel;
+using System.Windows;
 using System.Windows.Input;
+using MonitorControl.Services;
 using MonitorControl.ViewModels;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
@@ -12,19 +14,127 @@ namespace MonitorControl;
 public partial class MainWindow : FluentWindow
 {
     private readonly MainWindowViewModel _viewModel;
+    private readonly ISettingsService _settingsService;
     private InputSourceItemViewModel? _draggingInputItem;
+    private bool _allowClose;
 
     /// <summary>
-    /// メインウィンドウを初期化し、OS のテーマ変更を自動監視します。
+    /// メインウィンドウを初期化し、保存されたウィンドウサイズ・位置の復元およびテーマ監視を行います。
     /// </summary>
-    public MainWindow(MainWindowViewModel viewModel)
+    public MainWindow(MainWindowViewModel viewModel, ISettingsService settingsService)
     {
         _viewModel = viewModel;
+        _settingsService = settingsService;
         DataContext = viewModel;
         InitializeComponent();
 
+        RestoreWindowPlacement();
+
         // OS のライト / ダークテーマ切り替えに自動追従させる
         SystemThemeWatcher.Watch(this);
+    }
+
+    /// <summary>
+    /// 保存されているウィンドウサイズ・位置・最大化状態を復元します。
+    /// </summary>
+    private void RestoreWindowPlacement()
+    {
+        var windowSettings = _settingsService.Current.Window;
+
+        if (windowSettings.Width is double width && double.IsFinite(width) && width >= MinWidth)
+        {
+            Width = width;
+        }
+
+        if (windowSettings.Height is double height && double.IsFinite(height) && height >= MinHeight)
+        {
+            Height = height;
+        }
+
+        if (windowSettings.Left is double left
+            && windowSettings.Top is double top
+            && double.IsFinite(left)
+            && double.IsFinite(top)
+            && IsPositionWithinVirtualScreen(left, top, Width, Height))
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = left;
+            Top = top;
+        }
+
+        if (windowSettings.IsMaximized)
+        {
+            // ハンドル生成後・表示直前に最大化を適用する
+            SourceInitialized += (_, _) => WindowState = WindowState.Maximized;
+        }
+
+        if (windowSettings.MonitorCanvasHeight is double canvasHeight
+            && double.IsFinite(canvasHeight)
+            && canvasHeight >= MonitorCanvasRow.MinHeight)
+        {
+            MonitorCanvasRow.Height = new GridLength(canvasHeight, GridUnitType.Pixel);
+        }
+    }
+
+    private static bool IsPositionWithinVirtualScreen(double left, double top, double width, double height)
+    {
+        var virtualLeft = SystemParameters.VirtualScreenLeft;
+        var virtualTop = SystemParameters.VirtualScreenTop;
+        var virtualRight = virtualLeft + SystemParameters.VirtualScreenWidth;
+        var virtualBottom = virtualTop + SystemParameters.VirtualScreenHeight;
+
+        const double minVisibleMargin = 80.0;
+        return left + width >= virtualLeft + minVisibleMargin
+            && left <= virtualRight - minVisibleMargin
+            && top + height >= virtualTop + minVisibleMargin
+            && top <= virtualBottom - minVisibleMargin;
+    }
+
+    /// <summary>
+    /// タスクトレイからの終了指示などにより、トレイ最小化をバイパスしてウィンドウを閉じます。
+    /// </summary>
+    public void AllowCloseAndClose()
+    {
+        _allowClose = true;
+        Close();
+    }
+
+    /// <summary>
+    /// ウィンドウ終了時に現在のサイズ・位置・最大化状態を保存し、通常時はトレイへ最小化します。
+    /// </summary>
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        var windowSettings = _settingsService.Current.Window;
+        var bounds = WindowState == WindowState.Normal
+            ? new Rect(Left, Top, Width, Height)
+            : RestoreBounds;
+
+        if (bounds.Width >= MinWidth && bounds.Height >= MinHeight)
+        {
+            windowSettings.Width = bounds.Width;
+            windowSettings.Height = bounds.Height;
+            windowSettings.Left = bounds.Left;
+            windowSettings.Top = bounds.Top;
+        }
+
+        windowSettings.IsMaximized = WindowState == WindowState.Maximized;
+
+        var canvasHeight = MonitorCanvasRow.ActualHeight;
+        if (double.IsFinite(canvasHeight) && canvasHeight >= MonitorCanvasRow.MinHeight)
+        {
+            windowSettings.MonitorCanvasHeight = canvasHeight;
+        }
+
+        _settingsService.Save();
+
+        if (!_allowClose)
+        {
+            e.Cancel = true;
+            Hide();
+            return;
+        }
+
+        base.OnClosing(e);
     }
 
     /// <summary>

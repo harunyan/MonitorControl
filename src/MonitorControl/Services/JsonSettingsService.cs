@@ -65,6 +65,27 @@ public sealed class JsonSettingsService : ISettingsService
         }
     }
 
+    /// <inheritdoc />
+    public void Save()
+    {
+        _saveLock.Wait();
+        try
+        {
+            var directory = Path.GetDirectoryName(_settingsFilePath);
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            var json = JsonSerializer.Serialize(Current, JsonOptions);
+            File.WriteAllText(_settingsFilePath, json);
+        }
+        finally
+        {
+            _saveLock.Release();
+        }
+    }
+
     private AppSettings LoadFromDisk()
     {
         try

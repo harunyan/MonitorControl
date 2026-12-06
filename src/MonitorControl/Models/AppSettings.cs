@@ -6,9 +6,38 @@ namespace MonitorControl.Models;
 public sealed class AppSettings
 {
     /// <summary>
+    /// メインウィンドウのサイズ・位置設定。
+    /// </summary>
+    public WindowSettings Window { get; set; } = new();
+
+    /// <summary>
     /// モニター識別子ごとの個別設定マップ。
     /// </summary>
     public Dictionary<string, MonitorSettings> Monitors { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>
+/// ウィンドウのサイズ・表示位置・最大化状態の保存設定を表します。
+/// </summary>
+public sealed class WindowSettings
+{
+    /// <summary>ウィンドウ幅。</summary>
+    public double? Width { get; set; }
+
+    /// <summary>ウィンドウ高さ。</summary>
+    public double? Height { get; set; }
+
+    /// <summary>ウィンドウ左端座標。</summary>
+    public double? Left { get; set; }
+
+    /// <summary>ウィンドウ上端座標。</summary>
+    public double? Top { get; set; }
+
+    /// <summary>最大化状態かどうか。</summary>
+    public bool IsMaximized { get; set; }
+
+    /// <summary>モニター配置図エリアの高さ。</summary>
+    public double? MonitorCanvasHeight { get; set; }
 }
 
 /// <summary>

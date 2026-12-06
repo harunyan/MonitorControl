@@ -15,4 +15,7 @@ public interface ISettingsService
 
     /// <summary>設定をストレージへ非同期保存します。</summary>
     Task SaveAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>設定をストレージへ同期保存します（ウィンドウ終了時用）。</summary>
+    void Save();
 }

@@ -22,6 +22,7 @@ public sealed partial class MonitorItemViewModel : ObservableObject
     private readonly IDdcCiService _ddcCiService;
     private readonly ISettingsService _settingsService;
     private bool _isInitializing = true;
+    private bool _isSyncingInputSelection;
     private uint? _currentInputCode;
 
     [ObservableProperty]
@@ -59,6 +60,9 @@ public sealed partial class MonitorItemViewModel : ObservableObject
 
     [ObservableProperty]
     private string _currentInputSourceShort = string.Empty;
+
+    [ObservableProperty]
+    private InputSourceItemViewModel? _selectedInputSource;
 
     /// <summary>
     /// 選択可能な輝度スケール補正オプション一覧。
@@ -206,6 +210,9 @@ public sealed partial class MonitorItemViewModel : ObservableObject
     /// <summary>DDC/CI によるコントラスト制御が有効かどうか。</summary>
     public bool IsContrastSupported => Info.IsDdcSupported && Info.Contrast is not null;
 
+    /// <summary>入力ソースが 2 つ以上あり切り替え可能かどうか。</summary>
+    public bool CanSwitchInput => IsDdcSupported && InputSources.Count > 1;
+
     /// <summary>モニターが報告した輝度の最大値（生値）。</summary>
     public uint ReportedMaxBrightness { get; }
 
@@ -328,26 +335,47 @@ public sealed partial class MonitorItemViewModel : ObservableObject
         _ = _settingsService.SaveAsync();
     }
 
-    private void RefreshInputSourceDisplay()
+    partial void OnSelectedInputSourceChanged(InputSourceItemViewModel? value)
     {
-        if (_currentInputCode is null)
+        if (_isInitializing || _isSyncingInputSelection || value is null || value.IsCurrent)
         {
-            CurrentInputSourceLabel = Info.IsDdcSupported ? "取得不可 (VCP 0x60 非応答)" : "DDC/CI 非対応";
-            CurrentInputSourceShort = string.Empty;
             return;
         }
 
-        var currentItem = InputSources.FirstOrDefault(s => s.Code == _currentInputCode.Value);
-        if (currentItem is not null)
+        _ = SwitchInputSourceAsync(value);
+    }
+
+    private void RefreshInputSourceDisplay()
+    {
+        _isSyncingInputSelection = true;
+        try
         {
-            CurrentInputSourceLabel = currentItem.DisplayLabel;
-            CurrentInputSourceShort = currentItem.EffectiveName;
+            if (_currentInputCode is null)
+            {
+                CurrentInputSourceLabel = Info.IsDdcSupported ? "取得不可 (VCP 0x60 非応答)" : "DDC/CI 非対応";
+                CurrentInputSourceShort = string.Empty;
+                SelectedInputSource = null;
+                return;
+            }
+
+            var currentItem = InputSources.FirstOrDefault(s => s.Code == _currentInputCode.Value);
+            SelectedInputSource = currentItem;
+
+            if (currentItem is not null)
+            {
+                CurrentInputSourceLabel = currentItem.DisplayLabel;
+                CurrentInputSourceShort = currentItem.EffectiveName;
+            }
+            else
+            {
+                var fallbackName = VcpCapabilitiesParser.GetInputSourceName(_currentInputCode.Value);
+                CurrentInputSourceLabel = $"{fallbackName} (0x{_currentInputCode.Value:X2})";
+                CurrentInputSourceShort = fallbackName;
+            }
         }
-        else
+        finally
         {
-            var fallbackName = VcpCapabilitiesParser.GetInputSourceName(_currentInputCode.Value);
-            CurrentInputSourceLabel = $"{fallbackName} (0x{_currentInputCode.Value:X2})";
-            CurrentInputSourceShort = fallbackName;
+            _isSyncingInputSelection = false;
         }
     }
 
