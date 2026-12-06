@@ -1,0 +1,29 @@
+// MonitorControl で使用する Win32 API 定義（Microsoft.Windows.CsWin32 用）
+// 必要な API をここに追加すると、ビルド時に型安全な P/Invoke ラッパーが自動生成されます。
+
+// モニター列挙・座標取得
+EnumDisplayMonitors
+GetMonitorInfo
+MONITORINFOEXW
+
+// ディスプレイ構成・フレンドリーネーム取得 (QueryDisplayConfig)
+GetDisplayConfigBufferSizes
+QueryDisplayConfig
+DisplayConfigGetDeviceInfo
+DISPLAYCONFIG_DEVICE_INFO_TYPE
+DISPLAYCONFIG_SOURCE_DEVICE_NAME
+DISPLAYCONFIG_TARGET_DEVICE_NAME
+
+// DDC/CI (dxva2.dll)
+GetNumberOfPhysicalMonitorsFromHMONITOR
+GetPhysicalMonitorsFromHMONITOR
+DestroyPhysicalMonitors
+GetVCPFeatureAndVCPFeatureReply
+SetVCPFeature
+GetCapabilitiesStringLength
+CapabilitiesRequestAndCapabilitiesReply
+PHYSICAL_MONITOR
+
+// グローバルホットキー（Phase 4 以降で使用）
+RegisterHotKey
+UnregisterHotKey

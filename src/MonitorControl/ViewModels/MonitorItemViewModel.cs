@@ -1,0 +1,448 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using MonitorControl.Models;
+using MonitorControl.Services;
+
+namespace MonitorControl.ViewModels;
+
+/// <summary>
+/// 輝度送信時のスケール補正オプションを表します。
+/// </summary>
+/// <param name="Label">UI 表示名。</param>
+/// <param name="Multiplier">報告最大値に対する送信倍率（標準は 1.0）。</param>
+/// <param name="Step">スライダーの刻み幅（%）。</param>
+public sealed record BrightnessScaleOption(string Label, double Multiplier, double Step);
+
+/// <summary>
+/// 個別モニターの表示および DDC/CI 操作を扱う ViewModel です。
+/// </summary>
+public sealed partial class MonitorItemViewModel : ObservableObject
+{
+    private readonly IDdcCiService _ddcCiService;
+    private readonly ISettingsService _settingsService;
+    private bool _isInitializing = true;
+    private uint? _currentInputCode;
+
+    [ObservableProperty]
+    private int _index;
+
+    [ObservableProperty]
+    private double _brightness;
+
+    [ObservableProperty]
+    private int _contrast;
+
+    [ObservableProperty]
+    private string _statusText = string.Empty;
+
+    [ObservableProperty]
+    private BrightnessScaleOption _selectedScaleOption;
+
+    [ObservableProperty]
+    private bool _isSelected;
+
+    [ObservableProperty]
+    private double _canvasLeft;
+
+    [ObservableProperty]
+    private double _canvasTop;
+
+    [ObservableProperty]
+    private double _canvasWidth = 120;
+
+    [ObservableProperty]
+    private double _canvasHeight = 80;
+
+    [ObservableProperty]
+    private string _currentInputSourceLabel = string.Empty;
+
+    [ObservableProperty]
+    private string _currentInputSourceShort = string.Empty;
+
+    /// <summary>
+    /// 選択可能な輝度スケール補正オプション一覧。
+    /// </summary>
+    public IReadOnlyList<BrightnessScaleOption> ScaleOptions { get; } =
+    [
+        new("標準 (×1.0)", 1.0, 1.0),
+        new("半分に補正 (×0.5 / OSDが倍になる機種用)", 0.5, 2.0),
+        new("2倍に補正 (×2.0 / OSDが半分になる機種用)", 2.0, 0.5)
+    ];
+
+    /// <summary>
+    /// 検出された入力ソース一覧（名称編集・切り替え対応）。
+    /// </summary>
+    public ObservableCollection<InputSourceItemViewModel> InputSources { get; } = [];
+
+    /// <summary>
+    /// DisplayMonitorInfo から MonitorItemViewModel を生成し、保存済み設定を復元します。
+    /// </summary>
+    public MonitorItemViewModel(
+        DisplayMonitorInfo info,
+        IDdcCiService ddcCiService,
+        ISettingsService settingsService)
+    {
+        Info = info;
+        _ddcCiService = ddcCiService;
+        _settingsService = settingsService;
+        _index = info.Index;
+
+        var saved = _settingsService.GetOrCreateMonitorSettings(info.Id);
+
+        ReportedMaxBrightness = info.Brightness?.MaximumValue ?? 100;
+        _selectedScaleOption = ScaleOptions.FirstOrDefault(
+            o => Math.Abs(o.Multiplier - saved.BrightnessScaleMultiplier) < 0.01) ?? ScaleOptions[0];
+
+        // 保存されたスケール補正に合わせて初期輝度表示を計算
+        var effectiveMax = ReportedMaxBrightness * _selectedScaleOption.Multiplier;
+        if (info.Brightness is not null && effectiveMax > 0)
+        {
+            var rawPercent = info.Brightness.CurrentValue / effectiveMax * 100.0;
+            _brightness = Math.Clamp(
+                Math.Round(rawPercent / _selectedScaleOption.Step) * _selectedScaleOption.Step,
+                0.0,
+                100.0);
+        }
+        else
+        {
+            _brightness = 0;
+        }
+
+        _contrast = info.Contrast?.Percentage ?? 0;
+        _statusText = info.IsDdcSupported
+            ? FormatStatusText(info.Brightness?.CurrentValue ?? 0, ReportedMaxBrightness)
+            : info.LastError ?? "DDC/CI 非対応";
+
+        _currentInputCode = info.InputSource?.CurrentValue;
+
+        // Capabilities で取得した候補とキャッシュ済み入力コードを統合する
+        var mergedOptions = info.SupportedInputSources.ToList();
+        var cacheUpdated = false;
+
+        foreach (var opt in mergedOptions)
+        {
+            if (!saved.CachedInputCodes.Contains(opt.Code))
+            {
+                saved.CachedInputCodes.Add(opt.Code);
+                cacheUpdated = true;
+            }
+        }
+
+        // 一時的に Capabilities 取得に失敗した場合は、キャッシュ・保存順・カスタム名から候補を復元する
+        var fallbackCodes = saved.CachedInputCodes
+            .Concat(saved.InputOrder)
+            .Concat(saved.InputCustomNames.Keys)
+            .Distinct();
+
+        foreach (var cachedCode in fallbackCodes)
+        {
+            if (mergedOptions.All(o => o.Code != cachedCode))
+            {
+                mergedOptions.Add(new InputSourceOption(
+                    cachedCode,
+                    VcpCapabilitiesParser.GetInputSourceName(cachedCode)));
+            }
+        }
+
+        if (cacheUpdated)
+        {
+            _ = _settingsService.SaveAsync();
+        }
+
+        // 保存された InputOrder に従って入力ソースを並び替える（未登録コードは末尾へ）
+        var orderedInputs = mergedOptions
+            .Select((opt, idx) => new
+            {
+                Option = opt,
+                Order = saved.InputOrder.IndexOf(opt.Code) is >= 0 and var pos ? pos : 1000 + idx
+            })
+            .OrderBy(x => x.Order)
+            .Select(x => x.Option);
+
+        foreach (var option in orderedInputs)
+        {
+            var isCurrent = _currentInputCode.HasValue && option.Code == _currentInputCode.Value;
+            var item = new InputSourceItemViewModel(
+                option,
+                isCurrent,
+                () => OnInputNameEdited(option.Code));
+
+            if (saved.InputCustomNames.TryGetValue(option.Code, out var customName)
+                && !string.IsNullOrWhiteSpace(customName))
+            {
+                item.CustomName = customName;
+            }
+
+            InputSources.Add(item);
+        }
+
+        RefreshInputSourceDisplay();
+        _isInitializing = false;
+    }
+
+    /// <summary>元のモニター構成情報。</summary>
+    public DisplayMonitorInfo Info { get; }
+
+    /// <summary>一意なモニター識別子。</summary>
+    public string Id => Info.Id;
+
+    /// <summary>モニター表示名。</summary>
+    public string FriendlyName => Info.FriendlyName;
+
+    /// <summary>デバイス名と配置座標の概要。</summary>
+    public string GeometrySummary =>
+        $"{Info.DeviceName} | {Info.Bounds.Width}×{Info.Bounds.Height} @ ({Info.Bounds.Left}, {Info.Bounds.Top})";
+
+    /// <summary>解像度の簡潔表示。</summary>
+    public string ResolutionText => $"{Info.Bounds.Width}×{Info.Bounds.Height}";
+
+    /// <summary>プライマリモニターかどうか。</summary>
+    public bool IsPrimary => Info.IsPrimary;
+
+    /// <summary>DDC/CI による輝度制御が有効かどうか。</summary>
+    public bool IsDdcSupported => Info.IsDdcSupported;
+
+    /// <summary>DDC/CI によるコントラスト制御が有効かどうか。</summary>
+    public bool IsContrastSupported => Info.IsDdcSupported && Info.Contrast is not null;
+
+    /// <summary>モニターが報告した輝度の最大値（生値）。</summary>
+    public uint ReportedMaxBrightness { get; }
+
+    /// <summary>現在選択中のスケールに応じたスライダーの刻み幅。</summary>
+    public double BrightnessStep => SelectedScaleOption.Step;
+
+    /// <summary>ページ単位（キー操作等）の大きな移動幅。</summary>
+    public double BrightnessLargeStep => SelectedScaleOption.Step * 5.0;
+
+    /// <summary>
+    /// 配置図キャンバス上の矩形座標を更新します。
+    /// </summary>
+    public void UpdateCanvasRect(CanvasRect rect)
+    {
+        CanvasLeft = rect.Left;
+        CanvasTop = rect.Top;
+        CanvasWidth = rect.Width;
+        CanvasHeight = rect.Height;
+    }
+
+    /// <summary>
+    /// 指定された入力ソースへ切り替えます (VCP 0x60)。
+    /// </summary>
+    [RelayCommand]
+    private async Task SwitchInputSourceAsync(InputSourceItemViewModel? target)
+    {
+        if (target is null || !IsDdcSupported)
+        {
+            return;
+        }
+
+        try
+        {
+            var success = await _ddcCiService.SetVcpFeatureAsync(
+                Info.MonitorHandle,
+                Info.PhysicalMonitorIndex,
+                VcpCode.InputSource,
+                target.Code);
+
+            if (!success)
+            {
+                StatusText = $"入力切替に失敗しました ({target.DisplayLabel})";
+                return;
+            }
+
+            _currentInputCode = target.Code;
+            foreach (var item in InputSources)
+            {
+                item.IsCurrent = item.Code == target.Code;
+            }
+
+            RefreshInputSourceDisplay();
+            StatusText = $"入力を {target.DisplayLabel} に切り替えました";
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"入力切替エラー: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// ドラッグ操作で入力ソースの並び順をリアルタイムに変更します。
+    /// </summary>
+    public void MoveInputSource(InputSourceItemViewModel source, InputSourceItemViewModel target, bool saveImmediately = false)
+    {
+        if (ReferenceEquals(source, target))
+        {
+            return;
+        }
+
+        var oldIndex = InputSources.IndexOf(source);
+        var newIndex = InputSources.IndexOf(target);
+        if (oldIndex < 0 || newIndex < 0 || oldIndex == newIndex)
+        {
+            return;
+        }
+
+        InputSources.Move(oldIndex, newIndex);
+        if (saveImmediately)
+        {
+            SaveInputOrder();
+        }
+    }
+
+    /// <summary>
+    /// 現在の入力ソースの並び順を設定ファイルへ保存します。
+    /// </summary>
+    public void SaveInputOrder()
+    {
+        var saved = _settingsService.GetOrCreateMonitorSettings(Info.Id);
+        saved.InputOrder = InputSources.Select(s => s.Code).ToList();
+        _ = _settingsService.SaveAsync();
+    }
+
+    private void OnInputNameEdited(uint code)
+    {
+        RefreshInputSourceDisplay();
+
+        if (_isInitializing)
+        {
+            return;
+        }
+
+        var item = InputSources.FirstOrDefault(s => s.Code == code);
+        if (item is null)
+        {
+            return;
+        }
+
+        var saved = _settingsService.GetOrCreateMonitorSettings(Info.Id);
+        if (string.IsNullOrWhiteSpace(item.CustomName) || item.CustomName == item.DefaultName)
+        {
+            saved.InputCustomNames.Remove(code);
+        }
+        else
+        {
+            saved.InputCustomNames[code] = item.CustomName.Trim();
+        }
+
+        _ = _settingsService.SaveAsync();
+    }
+
+    private void RefreshInputSourceDisplay()
+    {
+        if (_currentInputCode is null)
+        {
+            CurrentInputSourceLabel = Info.IsDdcSupported ? "取得不可 (VCP 0x60 非応答)" : "DDC/CI 非対応";
+            CurrentInputSourceShort = string.Empty;
+            return;
+        }
+
+        var currentItem = InputSources.FirstOrDefault(s => s.Code == _currentInputCode.Value);
+        if (currentItem is not null)
+        {
+            CurrentInputSourceLabel = currentItem.DisplayLabel;
+            CurrentInputSourceShort = currentItem.EffectiveName;
+        }
+        else
+        {
+            var fallbackName = VcpCapabilitiesParser.GetInputSourceName(_currentInputCode.Value);
+            CurrentInputSourceLabel = $"{fallbackName} (0x{_currentInputCode.Value:X2})";
+            CurrentInputSourceShort = fallbackName;
+        }
+    }
+
+    partial void OnSelectedScaleOptionChanged(BrightnessScaleOption value)
+    {
+        OnPropertyChanged(nameof(BrightnessStep));
+        OnPropertyChanged(nameof(BrightnessLargeStep));
+
+        if (_isInitializing)
+        {
+            return;
+        }
+
+        var saved = _settingsService.GetOrCreateMonitorSettings(Info.Id);
+        saved.BrightnessScaleMultiplier = value.Multiplier;
+        _ = _settingsService.SaveAsync();
+
+        if (!IsDdcSupported || Info.Brightness is null)
+        {
+            return;
+        }
+
+        // 補正倍率の変更に合わせて、現在の送信生値から UI 表示値を再計算し、新しい刻み幅へ丸める
+        var effectiveMax = ReportedMaxBrightness * value.Multiplier;
+        if (effectiveMax <= 0)
+        {
+            return;
+        }
+
+        var rawPercent = Info.Brightness.CurrentValue / effectiveMax * 100.0;
+        var snapped = Math.Clamp(Math.Round(rawPercent / value.Step) * value.Step, 0.0, 100.0);
+
+        _isInitializing = true;
+        Brightness = snapped;
+        _isInitializing = false;
+    }
+
+    partial void OnBrightnessChanged(double value)
+    {
+        if (_isInitializing || !IsDdcSupported)
+        {
+            return;
+        }
+
+        var effectiveMax = Math.Max(1.0, ReportedMaxBrightness * SelectedScaleOption.Multiplier);
+        var rawValue = (uint)Math.Clamp(Math.Round(value / 100.0 * effectiveMax), 0, ReportedMaxBrightness);
+        _ = SendVcpAsync(VcpCode.Brightness, rawValue, updateBrightnessStatus: true);
+    }
+
+    partial void OnContrastChanged(int value)
+    {
+        if (_isInitializing || !IsContrastSupported || Info.Contrast is null)
+        {
+            return;
+        }
+
+        var max = Info.Contrast.MaximumValue == 0 ? 100u : Info.Contrast.MaximumValue;
+        var rawValue = (uint)Math.Clamp(Math.Round(value / 100.0 * max), 0, max);
+        _ = SendVcpAsync(VcpCode.Contrast, rawValue, updateBrightnessStatus: false);
+    }
+
+    private async Task SendVcpAsync(byte vcpCode, uint rawValue, bool updateBrightnessStatus)
+    {
+        try
+        {
+            var success = await _ddcCiService.SetVcpFeatureDebouncedAsync(
+                Info.Id,
+                Info.MonitorHandle,
+                Info.PhysicalMonitorIndex,
+                vcpCode,
+                rawValue);
+
+            if (success)
+            {
+                if (updateBrightnessStatus && Info.Brightness is not null)
+                {
+                    Info.Brightness = Info.Brightness with { CurrentValue = rawValue };
+                    StatusText = FormatStatusText(rawValue, ReportedMaxBrightness);
+                }
+                else if (vcpCode == VcpCode.Contrast && Info.Contrast is not null)
+                {
+                    Info.Contrast = Info.Contrast with { CurrentValue = rawValue };
+                }
+            }
+            else
+            {
+                StatusText = "DDC/CI 設定に失敗しました";
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"DDC/CI エラー: {ex.Message}";
+        }
+    }
+
+    private static string FormatStatusText(uint currentRaw, uint reportedMax) =>
+        $"DDC/CI 対応（送信値: {currentRaw} / 報告最大値: {reportedMax}）";
+}

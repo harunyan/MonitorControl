@@ -1,0 +1,86 @@
+# MonitorControl
+
+Windows 10 / 11 環境において、**DDC/CI（Display Data Channel Command Interface）** を利用して複数の外部モニターの輝度・コントラスト・入力ソースを一元制御するためのデスクトップアプリケーションです。
+
+> [!NOTE]
+> 本プロジェクトは現在開発中です（現在のベースバージョン: `0.1.0`）。詳細な仕様と今後の開発計画は [機能仕様書](docs/FEATURES.md) および [実装ロードマップ](docs/ROADMAP.md) をご覧ください。
+
+---
+
+## 主な機能（実装済み）
+
+- **モニター配置の可視化（配置図キャンバス）**
+  - Windows 上の実際のディスプレイ配置（左右・上下・解像度差・プライマリ表示）を比例スケーリングして表示します。
+  - 配置図上のモニターをクリックして対象を切り替えられます（境界スプリッターによるエリア比率調整にも対応）。
+- **DDC/CI によるハードウェア制御**
+  - **輝度（`VCP 0x10`） / コントラスト（`VCP 0x12`）** のスライダー調整（連続操作時のデバウンス送信・リトライ制御付き）。
+  - **輝度スケール補正**: モニター固有の刻み特性に合わせて `標準 (×1.0)` / `半分に補正 (×0.5 / 2刻み)` / `2倍に補正 (×2.0 / 0.5刻み)` を選択でき、スライダーの刻み幅も自動連動します。
+- **入力ソース（`VCP 0x60`）の表示・名称変更・切り替え**
+  - Capabilities から対応入力コードを自動検出し、現在使用中の入力を表示します。
+  - 各入力コードに対して任意の表示名（例：`HDMI 3`、`USB-C`）を設定でき、左端のグリップ（`⋮⋮`）を掴んでリアルタイムにドラッグ並び替えが可能です。
+- **設定の自動保存・復元**
+  - 輝度スケール補正、カスタム入力名、入力ソースの並び順、モニターの並び順、取得済み入力コードキャッシュを `%LocalAppData%\MonitorControl\settings.json` へ自動保存します。
+- **モダン UI（Fluent Design）**
+  - Windows 11 準拠の Mica 背景および OS のライト / ダークテーマ自動追従に対応しています。
+
+---
+
+## 今後の予定（ロードマップ抜粋）
+
+- タスクトレイ常駐とクイック操作ポップアップ
+- グローバルキーボードショートカット登録と操作時 OSD 表示
+- MSIX パッケージング（Microsoft Store / WinGet 両チャネルでの配布対応）
+
+詳細は [docs/ROADMAP.md](docs/ROADMAP.md) を参照してください。
+
+---
+
+## 技術スタック
+
+| 項目 | 技術 / ライブラリ |
+| :--- | :--- |
+| **ランタイム / UI** | .NET 10 (LTS) / WPF (`net10.0-windows`) |
+| **UI コンポーネント** | WPF-UI (`WPF-UI`) |
+| **Win32 / DDC/CI** | `Microsoft.Windows.CsWin32` (`dxva2.dll`, `user32.dll`, `gdi32.dll`) |
+| **MVVM / DI** | `CommunityToolkit.Mvvm` / `Microsoft.Extensions.DependencyInjection` |
+| **バージョン管理** | `Directory.Build.props` による単一ソース管理 |
+
+---
+
+## 動作要件
+
+- Windows 10 または Windows 11
+- 制御対象の外部モニター側で **DDC/CI が有効** になっていること
+- ビルド・ソースからの実行には **.NET 10 SDK** が必要です（[global.json](global.json) で SDK バージョンを指定）
+
+---
+
+## ビルドと実行方法
+
+```powershell
+# 依存パッケージの復元とビルド
+dotnet build MonitorControl.slnx
+
+# アプリケーションの起動
+dotnet run --project src/MonitorControl/MonitorControl.csproj
+```
+
+---
+
+## ディレクトリ構成
+
+```text
+MonitorControl/
+├── Directory.Build.props       # バージョン番号・静的解析設定の一元管理
+├── global.json                 # .NET 10 SDK バージョン固定
+├── MonitorControl.slnx         # ソリューションファイル
+├── docs/
+│   ├── FEATURES.md             # 機能仕様書
+│   └── ROADMAP.md              # 時系列実装ロードマップ
+└── src/
+    └── MonitorControl/         # WPF アプリケーション本体
+```
+
+## バージョン管理
+
+アプリのバージョン番号は [Directory.Build.props](Directory.Build.props) 内の `<VersionPrefix>` にて一元管理しています。

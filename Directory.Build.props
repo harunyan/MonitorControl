@@ -1,0 +1,34 @@
+<Project>
+  <!-- ===================================================================== -->
+  <!-- バージョン管理（単一ソース: Single Source of Truth）                  -->
+  <!-- リリースバージョンを変更する場合は、このファイルの VersionPrefix のみ -->
+  <!-- を更新してください。MSIX / WinGet 等のパッケージングにも流用します。   -->
+  <!-- ===================================================================== -->
+  <PropertyGroup>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionSuffix></VersionSuffix>
+    <Version Condition="'$(VersionSuffix)' == ''">$(VersionPrefix)</Version>
+    <Version Condition="'$(VersionSuffix)' != ''">$(VersionPrefix)-$(VersionSuffix)</Version>
+    <AssemblyVersion>$(VersionPrefix).0</AssemblyVersion>
+    <FileVersion>$(VersionPrefix).0</FileVersion>
+    <InformationalVersion>$(Version)</InformationalVersion>
+
+    <!-- アプリケーション基本メタデータ -->
+    <Product>MonitorControl</Product>
+    <Authors>MonitorControl Contributors</Authors>
+    <Company>MonitorControl</Company>
+    <Copyright>Copyright (c) 2026 MonitorControl</Copyright>
+  </PropertyGroup>
+
+  <!-- ===================================================================== -->
+  <!-- 共通コンパイラ・静的解析設定                                          -->
+  <!-- ===================================================================== -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,33 @@
+namespace MonitorControl.Models;
+
+/// <summary>
+/// アプリケーション全体の設定データを表します。
+/// </summary>
+public sealed class AppSettings
+{
+    /// <summary>
+    /// モニター識別子ごとの個別設定マップ。
+    /// </summary>
+    public Dictionary<string, MonitorSettings> Monitors { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>
+/// 個別モニターの保存設定を表します。
+/// </summary>
+public sealed class MonitorSettings
+{
+    /// <summary>手動設定された表示順（小さいほど先頭）。未設定時は null。</summary>
+    public int? SortOrder { get; set; }
+
+    /// <summary>輝度スケール補正倍率（標準: 1.0, 半分: 0.5, 2倍: 2.0）。</summary>
+    public double BrightnessScaleMultiplier { get; set; } = 1.0;
+
+    /// <summary>入力ソースコード (VCP 0x60) ごとのカスタム表示名。</summary>
+    public Dictionary<uint, string> InputCustomNames { get; set; } = new();
+
+    /// <summary>手動変更された入力ソースの表示順（コード値のリスト）。</summary>
+    public List<uint> InputOrder { get; set; } = [];
+
+    /// <summary>取得済みの対応入力コードキャッシュ（Capabilities 一時取得失敗時のフォールバック用）。</summary>
+    public List<uint> CachedInputCodes { get; set; } = [];
+}
