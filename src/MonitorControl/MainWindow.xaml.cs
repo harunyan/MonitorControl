@@ -225,4 +225,66 @@ public partial class MainWindow : FluentWindow
 
         _viewModel.SelectedMonitor?.SaveInputOrder();
     }
+
+    /// <summary>
+    /// ショートカットキー入力欄で押されたキーと修飾キーをキャプチャします。
+    /// </summary>
+    private void HotkeyCaptureBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        e.Handled = true;
+
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+        // 修飾キー単体の押下は確定させない
+        if (key is Key.LeftCtrl or Key.RightCtrl
+            or Key.LeftAlt or Key.RightAlt
+            or Key.LeftShift or Key.RightShift
+            or Key.LWin or Key.RWin)
+        {
+            return;
+        }
+
+        var mod = Keyboard.Modifiers;
+        if (mod == ModifierKeys.None && key is Key.Escape or Key.Back)
+        {
+            _viewModel.HotkeySettings.ClearCapturedKeyCommand.Execute(null);
+            return;
+        }
+
+        uint win32Modifiers = 0;
+        var parts = new List<string>(4);
+
+        if (mod.HasFlag(ModifierKeys.Control))
+        {
+            win32Modifiers |= 0x0002;
+            parts.Add("Ctrl");
+        }
+
+        if (mod.HasFlag(ModifierKeys.Alt))
+        {
+            win32Modifiers |= 0x0001;
+            parts.Add("Alt");
+        }
+
+        if (mod.HasFlag(ModifierKeys.Shift))
+        {
+            win32Modifiers |= 0x0004;
+            parts.Add("Shift");
+        }
+
+        if (mod.HasFlag(ModifierKeys.Windows))
+        {
+            win32Modifiers |= 0x0008;
+            parts.Add("Win");
+        }
+
+        var vk = (uint)KeyInterop.VirtualKeyFromKey(key);
+        if (vk == 0)
+        {
+            return;
+        }
+
+        parts.Add(key.ToString());
+        _viewModel.HotkeySettings.SetCapturedKey(win32Modifiers, vk, string.Join(" + ", parts));
+    }
 }

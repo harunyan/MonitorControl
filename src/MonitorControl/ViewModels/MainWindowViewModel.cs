@@ -42,6 +42,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     private MonitorItemViewModel? _selectedMonitor;
 
+    [ObservableProperty]
+    private int _selectedTabIndex;
+
+    /// <summary>
+    /// グローバルショートカット設定用 ViewModel。
+    /// </summary>
+    public HotkeySettingsViewModel HotkeySettings { get; }
+
     /// <summary>
     /// 検出されたモニターの一覧（保存された並び順で管理）。
     /// </summary>
@@ -58,14 +66,28 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public MainWindowViewModel(
         IMonitorService monitorService,
         IDdcCiService ddcCiService,
-        ISettingsService settingsService)
+        ISettingsService settingsService,
+        HotkeySettingsViewModel hotkeySettings)
     {
         _monitorService = monitorService;
         _ddcCiService = ddcCiService;
         _settingsService = settingsService;
+        HotkeySettings = hotkeySettings;
 
         _monitorService.MonitorsChanged += OnMonitorsChanged;
         _ = RefreshMonitorsAsync();
+    }
+
+    /// <summary>
+    /// 表示タブ（0: モニター制御、1: ショートカット設定）を切り替えます。
+    /// </summary>
+    [RelayCommand]
+    private void SelectTab(string indexText)
+    {
+        if (int.TryParse(indexText, out var index))
+        {
+            SelectedTabIndex = index;
+        }
     }
 
     /// <summary>
@@ -217,6 +239,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             SelectedMonitor = Monitors.FirstOrDefault(m => m.Id == previousSelectedId)
                 ?? Monitors.FirstOrDefault();
 
+            HotkeySettings.UpdateMonitors(Monitors);
             NotifyOrderCommandsCanExecute();
 
             var ddcCount = detected.Count(m => m.IsDdcSupported);

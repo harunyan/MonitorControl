@@ -1,0 +1,85 @@
+<Window x:Class="MonitorControl.OsdWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="MonitorControl OSD"
+        Width="320"
+        SizeToContent="Height"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Focusable="False"
+        IsHitTestVisible="False"
+        Topmost="True">
+
+    <Border Margin="8"
+            CornerRadius="12"
+            BorderThickness="1"
+            Background="{DynamicResource ApplicationBackgroundBrush}"
+            BorderBrush="{DynamicResource ControlElevationBorderBrush}"
+            Padding="16,12">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="14"
+                              ShadowDepth="3"
+                              Opacity="0.30"
+                              Color="Black" />
+        </Border.Effect>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- モニター名 -->
+            <ui:TextBlock x:Name="MonitorNameText"
+                          Grid.Row="0"
+                          FontSize="12"
+                          Appearance="Secondary"
+                          TextTrimming="CharacterEllipsis"
+                          Margin="0,0,0,6" />
+
+            <!-- アクションアイコン・ラベル・現在値 -->
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <ui:SymbolIcon x:Name="ActionIcon"
+                               Grid.Column="0"
+                               Symbol="{x:Static ui:SymbolRegular.BrightnessHigh24}"
+                               FontSize="20"
+                               Margin="0,0,10,0"
+                               VerticalAlignment="Center" />
+
+                <ui:TextBlock x:Name="ActionLabelText"
+                              Grid.Column="1"
+                              FontWeight="SemiBold"
+                              FontSize="14"
+                              TextTrimming="CharacterEllipsis"
+                              VerticalAlignment="Center" />
+
+                <ui:TextBlock x:Name="ValueText"
+                              Grid.Column="2"
+                              FontWeight="Bold"
+                              FontSize="15"
+                              Margin="10,0,0,0"
+                              VerticalAlignment="Center" />
+            </Grid>
+
+            <!-- 進捗バー（輝度・コントラスト時のみ表示） -->
+            <ProgressBar x:Name="LevelProgressBar"
+                         Grid.Row="2"
+                         Margin="0,8,0,0"
+                         Height="6"
+                         Minimum="0"
+                         Maximum="100" />
+        </Grid>
+    </Border>
+</Window>

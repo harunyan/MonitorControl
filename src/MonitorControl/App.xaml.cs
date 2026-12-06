@@ -37,6 +37,9 @@ public partial class App : Application
         services.AddSingleton<ISettingsService, JsonSettingsService>();
         services.AddSingleton<IDdcCiService, DdcCiService>();
         services.AddSingleton<IMonitorService, MonitorService>();
+        services.AddSingleton<IHotkeyService, HotkeyService>();
+        services.AddSingleton<OsdWindow>();
+        services.AddSingleton<HotkeySettingsViewModel>();
         services.AddSingleton<MainWindowViewModel>();
         services.AddSingleton<MainWindow>();
     }
@@ -138,6 +141,7 @@ public partial class App : Application
         }
 
         _trayPopupWindow?.Close();
+        _serviceProvider?.GetService<OsdWindow>()?.Close();
         _taskbarIcon?.Dispose();
         _taskbarIcon = null;
 

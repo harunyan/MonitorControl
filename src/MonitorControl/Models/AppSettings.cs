@@ -14,6 +14,11 @@ public sealed class AppSettings
     /// モニター識別子ごとの個別設定マップ。
     /// </summary>
     public Dictionary<string, MonitorSettings> Monitors { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 登録されているグローバルショートカット一覧。
+    /// </summary>
+    public List<HotkeyBinding> Hotkeys { get; set; } = [];
 }
 
 /// <summary>

@@ -1,0 +1,574 @@
+using System.Collections.ObjectModel;
+using System.Windows;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using MonitorControl.Models;
+using MonitorControl.Services;
+using Wpf.Ui.Controls;
+
+namespace MonitorControl.ViewModels;
+
+/// <summary>
+/// ショートカットのアクション選択肢を表します。
+/// </summary>
+public sealed record HotkeyActionOption(HotkeyActionType Action, string Label);
+
+/// <summary>
+/// ショートカットの対象モニター選択肢を表します。
+/// </summary>
+public sealed record HotkeyTargetOption(string? MonitorId, string Label);
+
+/// <summary>
+/// 全モニター一括入力切替時の個別入力選択肢を表します。
+/// </summary>
+public sealed record InputSourceChoice(uint? Code, string Label);
+
+/// <summary>
+/// 全モニター一括入力切替におけるモニター 1 台分の切り替え先選択行です。
+/// </summary>
+public sealed partial class MonitorInputMappingViewModel : ObservableObject
+{
+    [ObservableProperty]
+    private InputSourceChoice _selectedChoice;
+
+    /// <summary>
+    /// MonitorInputMappingViewModel を初期化します。
+    /// </summary>
+    public MonitorInputMappingViewModel(
+        string monitorId,
+        string monitorDisplayName,
+        IReadOnlyList<InputSourceItemViewModel> availableInputs)
+    {
+        MonitorId = monitorId;
+        MonitorDisplayName = monitorDisplayName;
+
+        var list = new List<InputSourceChoice> { new(null, "（変更しない）") };
+        foreach (var input in availableInputs)
+        {
+            list.Add(new InputSourceChoice(input.Code, input.DisplayLabel));
+        }
+
+        Choices = list;
+        _selectedChoice = list[0];
+    }
+
+    /// <summary>対象モニター ID。</summary>
+    public string MonitorId { get; }
+
+    /// <summary>対象モニター表示名。</summary>
+    public string MonitorDisplayName { get; }
+
+    /// <summary>このモニターで選択可能な入力候補一覧。</summary>
+    public IReadOnlyList<InputSourceChoice> Choices { get; }
+}
+
+/// <summary>
+/// グローバルショートカットの設定管理とトリガー時のアクション実行・OSD 表示を担う ViewModel です。
+/// </summary>
+public sealed partial class HotkeySettingsViewModel : ObservableObject
+{
+    private readonly IHotkeyService _hotkeyService;
+    private readonly ISettingsService _settingsService;
+    private readonly OsdWindow _osdWindow;
+    private IReadOnlyList<MonitorItemViewModel> _availableMonitors = [];
+
+    [ObservableProperty]
+    private uint _capturedModifiers;
+
+    [ObservableProperty]
+    private uint _capturedVirtualKey;
+
+    [ObservableProperty]
+    private string _capturedKeyText = string.Empty;
+
+    [ObservableProperty]
+    private HotkeyActionOption _selectedActionOption;
+
+    [ObservableProperty]
+    private HotkeyTargetOption? _selectedTargetOption;
+
+    [ObservableProperty]
+    private int _selectedStepPercent = 10;
+
+    [ObservableProperty]
+    private InputSourceItemViewModel? _selectedInputOption;
+
+    [ObservableProperty]
+    private string _statusMessage = "登録したいショートカットキー欄をクリックしてキーを押してください。";
+
+    /// <summary>選択可能なアクション一覧。</summary>
+    public IReadOnlyList<HotkeyActionOption> ActionOptions { get; } =
+    [
+        new(HotkeyActionType.BrightnessUp, "輝度を上げる"),
+        new(HotkeyActionType.BrightnessDown, "輝度を下げる"),
+        new(HotkeyActionType.ContrastUp, "コントラストを上げる"),
+        new(HotkeyActionType.ContrastDown, "コントラストを下げる"),
+        new(HotkeyActionType.SwitchInput, "指定の入力へ切り替え"),
+        new(HotkeyActionType.CycleInput, "次の入力へ順番に切り替え")
+    ];
+
+    /// <summary>輝度・コントラスト増減幅の選択肢（%）。</summary>
+    public IReadOnlyList<int> StepOptions { get; } = [1, 2, 5, 10, 20];
+
+    /// <summary>対象モニターの選択肢一覧。</summary>
+    public ObservableCollection<HotkeyTargetOption> TargetOptions { get; } = [];
+
+    /// <summary>単一モニター入力切替時に選択可能な入力ソース一覧。</summary>
+    public ObservableCollection<InputSourceItemViewModel> AvailableInputOptions { get; } = [];
+
+    /// <summary>全モニター一括入力切替時のモニター別入力指定一覧。</summary>
+    public ObservableCollection<MonitorInputMappingViewModel> MonitorInputMappings { get; } = [];
+
+    /// <summary>登録済みショートカット一覧。</summary>
+    public ObservableCollection<HotkeyItemViewModel> Hotkeys { get; } = [];
+
+    /// <summary>増減幅設定を表示するアクションかどうか。</summary>
+    public bool IsStepAction => SelectedActionOption.Action is
+        HotkeyActionType.BrightnessUp or
+        HotkeyActionType.BrightnessDown or
+        HotkeyActionType.ContrastUp or
+        HotkeyActionType.ContrastDown;
+
+    /// <summary>単一モニターの切り替え先入力選択を表示するかどうか。</summary>
+    public bool IsSingleMonitorSwitchInput =>
+        SelectedActionOption.Action == HotkeyActionType.SwitchInput
+        && SelectedTargetOption?.MonitorId is not null;
+
+    /// <summary>全モニター一括のモニター別切り替え先入力一覧を表示するかどうか。</summary>
+    public bool IsAllMonitorsSwitchInput =>
+        SelectedActionOption.Action == HotkeyActionType.SwitchInput
+        && SelectedTargetOption?.MonitorId is null;
+
+    /// <summary>
+    /// HotkeySettingsViewModel を初期化し、保存済みホットキーをシステムへ登録します。
+    /// </summary>
+    public HotkeySettingsViewModel(
+        IHotkeyService hotkeyService,
+        ISettingsService settingsService,
+        OsdWindow osdWindow)
+    {
+        _hotkeyService = hotkeyService;
+        _settingsService = settingsService;
+        _osdWindow = osdWindow;
+
+        _selectedActionOption = ActionOptions[0];
+        _hotkeyService.HotkeyTriggered += OnHotkeyTriggered;
+
+        TargetOptions.Add(new HotkeyTargetOption(null, "全モニター一括"));
+        _selectedTargetOption = TargetOptions[0];
+
+        ReloadHotkeysFromSettings();
+    }
+
+    /// <summary>
+    /// 検出されたモニター一覧の変更に合わせて、対象選択肢と登録一覧の表示名を更新します。
+    /// </summary>
+    public void UpdateMonitors(IReadOnlyList<MonitorItemViewModel> monitors)
+    {
+        _availableMonitors = monitors;
+
+        var previousTargetId = SelectedTargetOption?.MonitorId;
+        TargetOptions.Clear();
+        TargetOptions.Add(new HotkeyTargetOption(null, "全モニター一括"));
+
+        foreach (var monitor in monitors)
+        {
+            TargetOptions.Add(new HotkeyTargetOption(monitor.Id, $"{monitor.Index}. {monitor.FriendlyName}"));
+        }
+
+        SelectedTargetOption = TargetOptions.FirstOrDefault(t => t.MonitorId == previousTargetId)
+            ?? TargetOptions[0];
+
+        RefreshInputOptions();
+        ReloadHotkeysFromSettings();
+    }
+
+    /// <summary>
+    /// キーキャプチャ欄で取得したキー組み合わせを保持します。
+    /// </summary>
+    public void SetCapturedKey(uint modifiers, uint virtualKey, string displayText)
+    {
+        CapturedModifiers = modifiers;
+        CapturedVirtualKey = virtualKey;
+        CapturedKeyText = displayText;
+    }
+
+    /// <summary>
+    /// キャプチャ中のキー入力をクリアします。
+    /// </summary>
+    [RelayCommand]
+    private void ClearCapturedKey()
+    {
+        CapturedModifiers = 0;
+        CapturedVirtualKey = 0;
+        CapturedKeyText = string.Empty;
+    }
+
+    /// <summary>
+    /// 新しいグローバルショートカットを登録して保存します。
+    /// </summary>
+    [RelayCommand]
+    private async Task AddHotkeyAsync()
+    {
+        if (CapturedVirtualKey == 0 || string.IsNullOrWhiteSpace(CapturedKeyText))
+        {
+            StatusMessage = "先にショートカットキーを入力してください。";
+            return;
+        }
+
+        var targetMap = new Dictionary<string, uint?>(StringComparer.OrdinalIgnoreCase);
+
+        if (IsSingleMonitorSwitchInput && SelectedInputOption is null)
+        {
+            StatusMessage = "切り替え先の入力を選択してください。";
+            return;
+        }
+
+        if (IsAllMonitorsSwitchInput)
+        {
+            foreach (var mapping in MonitorInputMappings)
+            {
+                if (mapping.SelectedChoice.Code is uint code)
+                {
+                    targetMap[mapping.MonitorId] = code;
+                }
+            }
+
+            if (targetMap.Count == 0)
+            {
+                StatusMessage = "少なくとも 1 台以上のモニターで切り替え先入力を指定してください。";
+                return;
+            }
+        }
+
+        var binding = new HotkeyBinding
+        {
+            Modifiers = CapturedModifiers,
+            VirtualKey = CapturedVirtualKey,
+            KeyDisplayText = CapturedKeyText,
+            Action = SelectedActionOption.Action,
+            TargetMonitorId = SelectedTargetOption?.MonitorId,
+            StepPercent = SelectedStepPercent,
+            TargetInputCode = IsSingleMonitorSwitchInput ? SelectedInputOption?.Code : null,
+            TargetInputsByMonitor = targetMap,
+            IsEnabled = true
+        };
+
+        _settingsService.Current.Hotkeys.Add(binding);
+        await _settingsService.SaveAsync();
+
+        ReloadHotkeysFromSettings();
+        ClearCapturedKey();
+    }
+
+    /// <summary>
+    /// 指定したショートカットを削除して保存・再登録します。
+    /// </summary>
+    [RelayCommand]
+    private async Task RemoveHotkeyAsync(HotkeyItemViewModel? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        _settingsService.Current.Hotkeys.RemoveAll(h => h.Id == item.Model.Id);
+        await _settingsService.SaveAsync();
+        ReloadHotkeysFromSettings();
+    }
+
+    /// <summary>
+    /// 登録済みショートカットのアクションをテスト実行します。
+    /// </summary>
+    [RelayCommand]
+    private void TestHotkey(HotkeyItemViewModel? item)
+    {
+        if (item is not null)
+        {
+            _ = ExecuteHotkeyAsync(item.Model);
+        }
+    }
+
+    partial void OnSelectedActionOptionChanged(HotkeyActionOption value)
+    {
+        OnPropertyChanged(nameof(IsStepAction));
+        OnPropertyChanged(nameof(IsSingleMonitorSwitchInput));
+        OnPropertyChanged(nameof(IsAllMonitorsSwitchInput));
+        RefreshInputOptions();
+    }
+
+    partial void OnSelectedTargetOptionChanged(HotkeyTargetOption? value)
+    {
+        OnPropertyChanged(nameof(IsSingleMonitorSwitchInput));
+        OnPropertyChanged(nameof(IsAllMonitorsSwitchInput));
+        RefreshInputOptions();
+    }
+
+    private void RefreshInputOptions()
+    {
+        AvailableInputOptions.Clear();
+        MonitorInputMappings.Clear();
+
+        if (SelectedTargetOption?.MonitorId is null)
+        {
+            SelectedInputOption = null;
+
+            foreach (var monitor in _availableMonitors.Where(m => m.IsDdcSupported))
+            {
+                MonitorInputMappings.Add(new MonitorInputMappingViewModel(
+                    monitor.Id,
+                    $"{monitor.Index}. {monitor.FriendlyName}",
+                    monitor.InputSources));
+            }
+
+            return;
+        }
+
+        var targetMonitor = _availableMonitors.FirstOrDefault(m => m.Id == SelectedTargetOption.MonitorId);
+        if (targetMonitor is null)
+        {
+            SelectedInputOption = null;
+            return;
+        }
+
+        foreach (var input in targetMonitor.InputSources)
+        {
+            AvailableInputOptions.Add(input);
+        }
+
+        SelectedInputOption = AvailableInputOptions.FirstOrDefault();
+    }
+
+    private void ReloadHotkeysFromSettings()
+    {
+        Hotkeys.Clear();
+        foreach (var binding in _settingsService.Current.Hotkeys)
+        {
+            Hotkeys.Add(new HotkeyItemViewModel(
+                binding,
+                ResolveTargetName(binding.TargetMonitorId),
+                FormatActionText(binding),
+                OnHotkeyToggleChanged));
+        }
+
+        ApplyRegistrations();
+    }
+
+    private void OnHotkeyToggleChanged()
+    {
+        _ = _settingsService.SaveAsync();
+        ApplyRegistrations();
+    }
+
+    private void ApplyRegistrations()
+    {
+        var result = _hotkeyService.RegisterAll(_settingsService.Current.Hotkeys);
+        if (result.FailedBindings.Count > 0)
+        {
+            var failedKeys = string.Join(", ", result.FailedBindings.Select(b => b.KeyDisplayText));
+            StatusMessage = $"警告: {failedKeys} は他アプリまたは OS と競合しているため登録できませんでした。";
+        }
+        else
+        {
+            StatusMessage = $"{result.RegisteredCount} 件のグローバルショートカットが有効です。";
+        }
+    }
+
+    private void OnHotkeyTriggered(object? sender, HotkeyBinding binding)
+    {
+        Application.Current?.Dispatcher.InvokeAsync(() => ExecuteHotkeyAsync(binding));
+    }
+
+    private async Task ExecuteHotkeyAsync(HotkeyBinding binding)
+    {
+        var targets = string.IsNullOrEmpty(binding.TargetMonitorId)
+            ? _availableMonitors.Where(m => m.IsDdcSupported).ToList()
+            : _availableMonitors.Where(m => m.Id == binding.TargetMonitorId && m.IsDdcSupported).ToList();
+
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        switch (binding.Action)
+        {
+            case HotkeyActionType.BrightnessUp:
+            case HotkeyActionType.BrightnessDown:
+                AdjustBrightness(targets, binding.Action == HotkeyActionType.BrightnessUp ? 1 : -1, binding.StepPercent);
+                break;
+
+            case HotkeyActionType.ContrastUp:
+            case HotkeyActionType.ContrastDown:
+                AdjustContrast(targets, binding.Action == HotkeyActionType.ContrastUp ? 1 : -1, binding.StepPercent);
+                break;
+
+            case HotkeyActionType.SwitchInput:
+                await SwitchInputAsync(binding, targets);
+                break;
+
+            case HotkeyActionType.CycleInput:
+                await CycleInputAsync(targets);
+                break;
+        }
+    }
+
+    private void AdjustBrightness(IReadOnlyList<MonitorItemViewModel> targets, int direction, int stepPercent)
+    {
+        foreach (var monitor in targets)
+        {
+            var unit = monitor.BrightnessStep;
+            var delta = Math.Max(unit, Math.Round(stepPercent / unit) * unit) * direction;
+            var next = Math.Clamp(Math.Round((monitor.Brightness + delta) / unit) * unit, 0.0, 100.0);
+            monitor.Brightness = next;
+        }
+
+        var osdTarget = targets.FirstOrDefault(m => m.IsPrimary) ?? targets[0];
+        var label = targets.Count > 1 ? "全モニター" : osdTarget.FriendlyName;
+        _osdWindow.ShowLevel(label, "輝度", osdTarget.Brightness, SymbolRegular.BrightnessHigh24, osdTarget.Info.Bounds);
+    }
+
+    private void AdjustContrast(IReadOnlyList<MonitorItemViewModel> targets, int direction, int stepPercent)
+    {
+        var contrastTargets = targets.Where(m => m.IsContrastSupported).ToList();
+        if (contrastTargets.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var monitor in contrastTargets)
+        {
+            monitor.Contrast = Math.Clamp(monitor.Contrast + stepPercent * direction, 0, 100);
+        }
+
+        var osdTarget = contrastTargets.FirstOrDefault(m => m.IsPrimary) ?? contrastTargets[0];
+        var label = contrastTargets.Count > 1 ? "全モニター" : osdTarget.FriendlyName;
+        _osdWindow.ShowLevel(label, "コントラスト", osdTarget.Contrast, SymbolRegular.DarkTheme24, osdTarget.Info.Bounds);
+    }
+
+    private async Task SwitchInputAsync(HotkeyBinding binding, IReadOnlyList<MonitorItemViewModel> targets)
+    {
+        var switchedLabels = new List<string>();
+
+        foreach (var monitor in targets)
+        {
+            uint? code = binding.TargetInputsByMonitor.Count > 0
+                ? binding.TargetInputsByMonitor.GetValueOrDefault(monitor.Id)
+                : binding.TargetInputCode;
+
+            if (code is null)
+            {
+                continue;
+            }
+
+            var item = monitor.InputSources.FirstOrDefault(s => s.Code == code.Value);
+            if (item is null)
+            {
+                continue;
+            }
+
+            await monitor.SwitchInputSourceCommand.ExecuteAsync(item);
+            switchedLabels.Add(targets.Count > 1 ? $"{monitor.Index}:{item.EffectiveName}" : item.EffectiveName);
+        }
+
+        if (switchedLabels.Count > 0)
+        {
+            var osdTarget = targets.FirstOrDefault(m => m.IsPrimary) ?? targets[0];
+            var monitorLabel = targets.Count > 1 ? "全モニター" : osdTarget.FriendlyName;
+            _osdWindow.ShowInputSwitch(monitorLabel, string.Join(" / ", switchedLabels), osdTarget.Info.Bounds);
+        }
+    }
+
+    private async Task CycleInputAsync(IReadOnlyList<MonitorItemViewModel> targets)
+    {
+        InputSourceItemViewModel? lastSwitched = null;
+        foreach (var monitor in targets)
+        {
+            if (monitor.InputSources.Count == 0)
+            {
+                continue;
+            }
+
+            var currentIndex = -1;
+            for (var i = 0; i < monitor.InputSources.Count; i++)
+            {
+                if (monitor.InputSources[i].IsCurrent)
+                {
+                    currentIndex = i;
+                    break;
+                }
+            }
+
+            var nextIndex = (currentIndex + 1) % monitor.InputSources.Count;
+            var nextItem = monitor.InputSources[nextIndex];
+            lastSwitched = nextItem;
+
+            await monitor.SwitchInputSourceCommand.ExecuteAsync(nextItem);
+        }
+
+        if (lastSwitched is not null)
+        {
+            var osdTarget = targets.FirstOrDefault(m => m.IsPrimary) ?? targets[0];
+            var monitorLabel = targets.Count > 1 ? "全モニター" : osdTarget.FriendlyName;
+            var osdInputName = targets.Count > 1 ? "次の入力" : lastSwitched.EffectiveName;
+            _osdWindow.ShowInputSwitch(monitorLabel, osdInputName, osdTarget.Info.Bounds);
+        }
+    }
+
+    private string ResolveTargetName(string? monitorId)
+    {
+        if (string.IsNullOrEmpty(monitorId))
+        {
+            return "全モニター一括";
+        }
+
+        var found = _availableMonitors.FirstOrDefault(m => m.Id == monitorId);
+        return found is not null ? $"{found.Index}. {found.FriendlyName}" : monitorId;
+    }
+
+    private string FormatActionText(HotkeyBinding binding)
+    {
+        return binding.Action switch
+        {
+            HotkeyActionType.BrightnessUp => $"輝度 +{binding.StepPercent}%",
+            HotkeyActionType.BrightnessDown => $"輝度 -{binding.StepPercent}%",
+            HotkeyActionType.ContrastUp => $"コントラスト +{binding.StepPercent}%",
+            HotkeyActionType.ContrastDown => $"コントラスト -{binding.StepPercent}%",
+            HotkeyActionType.SwitchInput => FormatSwitchInputAction(binding),
+            HotkeyActionType.CycleInput => "次の入力へ順番に切り替え",
+            _ => binding.Action.ToString()
+        };
+    }
+
+    private string FormatSwitchInputAction(HotkeyBinding binding)
+    {
+        if (binding.TargetInputsByMonitor.Count > 0)
+        {
+            var parts = new List<string>();
+            foreach (var (monitorId, code) in binding.TargetInputsByMonitor)
+            {
+                if (code is null)
+                {
+                    continue;
+                }
+
+                var monitor = _availableMonitors.FirstOrDefault(m => m.Id == monitorId);
+                var inputItem = monitor?.InputSources.FirstOrDefault(s => s.Code == code.Value);
+                var inputName = inputItem?.EffectiveName ?? VcpCapabilitiesParser.GetInputSourceName(code.Value);
+                var monitorPrefix = monitor is not null ? $"モニター{monitor.Index}" : monitorId;
+                parts.Add($"{monitorPrefix}: {inputName}");
+            }
+
+            return parts.Count > 0 ? string.Join(" / ", parts) : "入力切替";
+        }
+
+        if (binding.TargetInputCode is null)
+        {
+            return "入力切替";
+        }
+
+        var singleMonitor = _availableMonitors.FirstOrDefault(m => m.Id == binding.TargetMonitorId);
+        var singleItem = singleMonitor?.InputSources.FirstOrDefault(s => s.Code == binding.TargetInputCode.Value);
+        var name = singleItem?.EffectiveName ?? VcpCapabilitiesParser.GetInputSourceName(binding.TargetInputCode.Value);
+        return $"入力切替 → {name}";
+    }
+}
