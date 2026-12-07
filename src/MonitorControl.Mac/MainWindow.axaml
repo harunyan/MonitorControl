@@ -1,0 +1,737 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:MonitorControl.ViewModels;assembly=MonitorControl.Core"
+        xmlns:svc="clr-namespace:MonitorControl.Services;assembly=MonitorControl.Core"
+        x:Class="MonitorControl.Mac.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{Binding ApplicationTitle}"
+        Background="{DynamicResource AppWindowBackgroundBrush}"
+        Foreground="{DynamicResource AppPrimaryTextBrush}"
+        Width="1020"
+        Height="820"
+        MinWidth="840"
+        MinHeight="660"
+        WindowStartupLocation="CenterScreen">
+
+    <!-- メインコンテンツ領域 -->
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="24,18,24,20">
+
+        <!-- ヘッダー（2段構成で要素の重なりを防止） -->
+        <Grid Grid.Row="0" RowDefinitions="Auto,Auto" Margin="0,0,0,12">
+            <!-- 1段目：タイトル＋グローバル設定（自動起動・テーマ・言語） -->
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Spacing="12">
+                    <!-- Moni と Con をオレンジで強調表示（通称 MoniCon） -->
+                    <TextBlock FontSize="26" VerticalAlignment="Center">
+                        <Run Text="Moni" Foreground="#E86F2C" FontWeight="Bold" /><Run Text="tor" /><Run Text="Con" Foreground="#E86F2C" FontWeight="Bold" /><Run Text="trol" />
+                    </TextBlock>
+                    <Border Background="{DynamicResource AppInfoBadgeBackgroundBrush}"
+                            CornerRadius="4"
+                            Padding="8,3"
+                            VerticalAlignment="Center">
+                        <TextBlock Text="{Binding AppVersion}"
+                                   Foreground="{DynamicResource AppInfoBadgeForegroundBrush}"
+                                   FontSize="12"
+                                   FontWeight="SemiBold" />
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
+                    <ToggleSwitch OnContent="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[AutoStartToggle]}"
+                                  OffContent="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[AutoStartToggle]}"
+                                  IsChecked="{Binding IsAutoStartEnabled, Mode=TwoWay}"
+                                  VerticalAlignment="Center"
+                                  Margin="0,0,10,0" />
+
+                    <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[ThemeLabel]}"
+                               Foreground="{DynamicResource AppSecondaryTextBrush}"
+                               VerticalAlignment="Center" />
+                    <ComboBox ItemsSource="{Binding ThemeOptions}"
+                              SelectedItem="{Binding SelectedThemeOption, Mode=TwoWay}"
+                              MinWidth="104"
+                              VerticalAlignment="Center"
+                              Margin="0,0,8,0">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ThemeOption">
+                                <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+
+                    <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[LanguageLabel]}"
+                               Foreground="{DynamicResource AppSecondaryTextBrush}"
+                               VerticalAlignment="Center" />
+                    <ComboBox ItemsSource="{Binding LanguageOptions}"
+                              SelectedItem="{Binding SelectedLanguageOption, Mode=TwoWay}"
+                              MinWidth="104"
+                              VerticalAlignment="Center">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:LanguageOption">
+                                <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </StackPanel>
+            </Grid>
+
+            <!-- 2段目：ステータス＋タブ切替・再検出 -->
+            <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" Margin="0,10,0,0">
+                <TextBlock Grid.Column="0"
+                           Text="{Binding StatusMessage}"
+                           Foreground="{DynamicResource AppSecondaryTextBrush}"
+                           TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center"
+                           Margin="0,0,12,0" />
+
+                <!-- 画面切替タブボタン -->
+                <StackPanel Grid.Column="1"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center"
+                            Spacing="6"
+                            Margin="0,0,10,0">
+                    <Button Padding="12,6"
+                            Classes.accent="{Binding SelectedTabIndex, Converter={StaticResource IntEqualsConverter}, ConverterParameter=0}"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="0">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="🖥" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[TabMonitorControl]}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Padding="12,6"
+                            Classes.accent="{Binding SelectedTabIndex, Converter={StaticResource IntEqualsConverter}, ConverterParameter=1}"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="1">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="⌨" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[TabShortcutSettings]}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <Button Grid.Column="2"
+                        Padding="12,6"
+                        Command="{Binding RefreshMonitorsCommand}"
+                        VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="↻" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[RefreshButton]}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Grid>
+
+        <!-- 新バージョン更新通知バー -->
+        <Border Grid.Row="1"
+                Classes="card"
+                BorderBrush="{DynamicResource AppAccentBrush}"
+                Padding="12,8"
+                Margin="0,0,0,12"
+                IsVisible="{Binding IsUpdateAvailable}">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
+                <TextBlock Grid.Column="0" Text="⬇" FontSize="15" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1"
+                           Text="{Binding UpdateMessage}"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
+                <Button Grid.Column="2"
+                        Content="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[UpdateReleaseDetails]}"
+                        Padding="10,4"
+                        Command="{Binding OpenReleasePageCommand}" />
+                <Button Grid.Column="3"
+                        Classes="accent"
+                        Content="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[UpdateInstallNow]}"
+                        Padding="12,4"
+                        IsEnabled="{Binding !IsUpdating}"
+                        Command="{Binding InstallUpdateCommand}" />
+                <Button Grid.Column="4"
+                        Content="✕"
+                        Padding="8,4"
+                        IsEnabled="{Binding !IsUpdating}"
+                        ToolTip.Tip="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[UpdateCloseTooltip]}"
+                        Command="{Binding DismissUpdateCommand}" />
+            </Grid>
+        </Border>
+
+        <!-- タブ 0: モニター制御画面 -->
+        <Grid Grid.Row="2"
+              IsVisible="{Binding SelectedTabIndex, Converter={StaticResource IntEqualsConverter}, ConverterParameter=0}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="195" MinHeight="130" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" MinHeight="310" />
+            </Grid.RowDefinitions>
+
+            <!-- 上段：モニター配置図キャンバス -->
+            <Border Grid.Row="0" Classes="card" Padding="0">
+                <Grid SizeChanged="MonitorCanvas_SizeChanged" Background="Transparent">
+                    <ItemsControl ItemsSource="{Binding Monitors}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <Canvas />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.Styles>
+                            <Style Selector="ContentPresenter" x:DataType="vm:MonitorItemViewModel">
+                                <Setter Property="Canvas.Left" Value="{Binding CanvasLeft}" />
+                                <Setter Property="Canvas.Top" Value="{Binding CanvasTop}" />
+                            </Style>
+                        </ItemsControl.Styles>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:MonitorItemViewModel">
+                                <Button Classes="monitor-tile"
+                                        Width="{Binding CanvasWidth}"
+                                        Height="{Binding CanvasHeight}"
+                                        Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectMonitorCommand}"
+                                        CommandParameter="{Binding}">
+                                    <Border Classes="tile-surface"
+                                            Classes.selected="{Binding IsSelected}"
+                                            Width="{Binding CanvasWidth}"
+                                            Height="{Binding CanvasHeight}">
+                                        <Grid RowDefinitions="Auto,*,Auto">
+                                            <!-- 上段：プライマリ表示と輝度 -->
+                                            <Grid Grid.Row="0">
+                                                <Border Background="{DynamicResource AppSuccessBrush}"
+                                                        CornerRadius="4"
+                                                        Padding="6,2"
+                                                        HorizontalAlignment="Left"
+                                                        IsVisible="{Binding IsPrimary}">
+                                                    <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[PrimaryBadge]}"
+                                                               Foreground="#FFFFFF"
+                                                               FontSize="11"
+                                                               FontWeight="SemiBold" />
+                                                </Border>
+
+                                                <TextBlock Text="{Binding Brightness, StringFormat='☀ {0:0.#}%'}"
+                                                           FontSize="12"
+                                                           Foreground="{DynamicResource AppSecondaryTextBrush}"
+                                                           HorizontalAlignment="Right"
+                                                           VerticalAlignment="Center" />
+                                            </Grid>
+
+                                            <!-- 中央：識別番号とモニター名 -->
+                                            <StackPanel Grid.Row="1"
+                                                        VerticalAlignment="Center"
+                                                        HorizontalAlignment="Center">
+                                                <TextBlock Text="{Binding Index}"
+                                                           FontSize="26"
+                                                           FontWeight="Bold"
+                                                           HorizontalAlignment="Center" />
+                                                <TextBlock Text="{Binding FriendlyName}"
+                                                           FontSize="12"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           HorizontalAlignment="Center"
+                                                           Margin="0,2,0,0" />
+                                            </StackPanel>
+
+                                            <!-- 下段：解像度と現在の入力ソース -->
+                                            <StackPanel Grid.Row="2"
+                                                        Orientation="Horizontal"
+                                                        HorizontalAlignment="Center">
+                                                <TextBlock Text="{Binding ResolutionText}"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource AppSecondaryTextBrush}" />
+                                                <TextBlock Text="{Binding CurrentInputSourceShort, StringFormat=' | {0}'}"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource AppSecondaryTextBrush}"
+                                                           IsVisible="{Binding CurrentInputSourceShort, Converter={StaticResource StringNotEmptyConverter}}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- 起動・再検出時のローディング表示 -->
+                    <Border Background="{DynamicResource AppCardBackgroundBrush}"
+                            CornerRadius="8"
+                            IsVisible="{Binding IsLoading}">
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+                            <ProgressBar IsIndeterminate="True" Width="180" Height="4" />
+                            <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[LoadingMonitors]}"
+                                       Foreground="{DynamicResource AppSecondaryTextBrush}"
+                                       HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- 上下エリアの境界スプリッター -->
+            <GridSplitter Grid.Row="1"
+                          Height="6"
+                          Margin="0,6,0,0"
+                          HorizontalAlignment="Stretch"
+                          Background="Transparent"
+                          ResizeDirection="Rows" />
+
+            <!-- 中段：モニター並び順バー -->
+            <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" Margin="0,6,0,0">
+                <TextBlock Grid.Column="0"
+                           Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[OrderLabel]}"
+                           Foreground="{DynamicResource AppSecondaryTextBrush}"
+                           VerticalAlignment="Center"
+                           Margin="0,0,10,0" />
+
+                <ItemsControl Grid.Column="1" ItemsSource="{Binding Monitors}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:MonitorItemViewModel">
+                            <Button Margin="0,0,8,0"
+                                    Padding="10,4"
+                                    Classes.accent="{Binding IsSelected}"
+                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectMonitorCommand}"
+                                    CommandParameter="{Binding}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Index, StringFormat='{}{0}. '}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding FriendlyName}" MaxWidth="180" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+                    <Button Content="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[MoveEarlier]}"
+                            Padding="10,4"
+                            Command="{Binding MoveSelectedMonitorEarlierCommand}" />
+                    <Button Content="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[MoveLater]}"
+                            Padding="10,4"
+                            Command="{Binding MoveSelectedMonitorLaterCommand}" />
+                </StackPanel>
+            </Grid>
+
+            <!-- 下段：選択中モニターのコントロールパネル -->
+            <Border Grid.Row="3"
+                    Classes="card"
+                    Margin="0,10,0,0"
+                    Padding="18">
+                <ContentControl Content="{Binding SelectedMonitor}">
+                    <ContentControl.ContentTemplate>
+                        <DataTemplate x:DataType="vm:MonitorItemViewModel">
+                            <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
+                                <!-- モニター識別情報とスケール補正 -->
+                                <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                                    <StackPanel Grid.Column="0">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
+                                            <Border Background="{DynamicResource AppAccentBrush}"
+                                                    CornerRadius="4"
+                                                    Padding="7,2"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Index}"
+                                                           Foreground="{DynamicResource AppAccentForegroundBrush}"
+                                                           FontSize="12"
+                                                           FontWeight="Bold" />
+                                            </Border>
+                                            <TextBox Text="{Binding FriendlyName, Mode=OneWay}"
+                                                     IsReadOnly="True"
+                                                     BorderThickness="0"
+                                                     Background="Transparent"
+                                                     FontSize="18"
+                                                     FontWeight="SemiBold"
+                                                     Padding="0"
+                                                     VerticalContentAlignment="Center" />
+                                            <Border Background="{DynamicResource AppSuccessBrush}"
+                                                    CornerRadius="4"
+                                                    Padding="7,2"
+                                                    VerticalAlignment="Center"
+                                                    IsVisible="{Binding IsPrimary}">
+                                                <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[PrimaryBadge]}"
+                                                           Foreground="#FFFFFF"
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding GeometrySummary}"
+                                                   Foreground="{DynamicResource AppSecondaryTextBrush}"
+                                                   Margin="0,4,0,0" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding StatusText}"
+                                                   Foreground="{DynamicResource AppSecondaryTextBrush}"
+                                                   HorizontalAlignment="Right" />
+                                        <StackPanel Orientation="Horizontal"
+                                                    HorizontalAlignment="Right"
+                                                    Margin="0,6,0,0"
+                                                    Spacing="8"
+                                                    IsEnabled="{Binding IsDdcSupported}">
+                                            <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[ScaleCorrectionLabel]}"
+                                                       Foreground="{DynamicResource AppSecondaryTextBrush}"
+                                                       VerticalAlignment="Center" />
+                                            <ComboBox ItemsSource="{Binding ScaleOptions}"
+                                                      SelectedItem="{Binding SelectedScaleOption, Mode=TwoWay}"
+                                                      MinWidth="240">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:BrightnessScaleOption">
+                                                        <TextBlock Text="{Binding Label}" />
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- 輝度スライダー -->
+                                <Grid Grid.Row="1" ColumnDefinitions="110,*,56" Margin="0,16,0,0">
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
+                                        <TextBlock Text="☀" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[BrightnessLabel]}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <Slider Grid.Column="1"
+                                            Minimum="0"
+                                            Maximum="100"
+                                            TickFrequency="{Binding BrightnessStep}"
+                                            SmallChange="{Binding BrightnessStep}"
+                                            LargeChange="{Binding BrightnessLargeStep}"
+                                            IsSnapToTickEnabled="True"
+                                            Value="{Binding Brightness, Mode=TwoWay}"
+                                            IsEnabled="{Binding IsBrightnessSupported}"
+                                            VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2"
+                                               Text="{Binding Brightness, StringFormat={}{0:0.#}%}"
+                                               HorizontalAlignment="Right"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+
+                                <!-- コントラストスライダー -->
+                                <Grid Grid.Row="2" ColumnDefinitions="110,*,56" Margin="0,12,0,0">
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
+                                        <TextBlock Text="◐" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[ContrastLabel]}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <Slider Grid.Column="1"
+                                            Minimum="0"
+                                            Maximum="100"
+                                            TickFrequency="1"
+                                            IsSnapToTickEnabled="True"
+                                            Value="{Binding Contrast, Mode=TwoWay}"
+                                            IsEnabled="{Binding IsContrastSupported}"
+                                            VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2"
+                                               Text="{Binding Contrast, StringFormat={}{0}%}"
+                                               HorizontalAlignment="Right"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+
+                                <!-- 現在の入力ソース情報 -->
+                                <Grid Grid.Row="3" ColumnDefinitions="110,Auto,*" Margin="0,14,0,0">
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
+                                        <TextBlock Text="🔌" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[CurrentInputLabel]}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <Border Grid.Column="1"
+                                            Background="{DynamicResource AppInfoBadgeBackgroundBrush}"
+                                            CornerRadius="4"
+                                            Padding="8,3"
+                                            VerticalAlignment="Center"
+                                            Margin="0,0,12,0">
+                                        <TextBlock Text="{Binding CurrentInputSourceLabel}"
+                                                   Foreground="{DynamicResource AppInfoBadgeForegroundBrush}"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold" />
+                                    </Border>
+                                    <TextBlock Grid.Column="2"
+                                               Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[InputHint]}"
+                                               Foreground="{DynamicResource AppSecondaryTextBrush}"
+                                               FontSize="12"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+
+                                <!-- 検出された入力ソース一覧 -->
+                                <ScrollViewer Grid.Row="4"
+                                              Margin="0,10,0,0"
+                                              HorizontalScrollBarVisibility="Disabled"
+                                              VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl ItemsSource="{Binding InputSources}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:InputSourceItemViewModel">
+                                                <Border CornerRadius="6" Padding="4,3" Margin="0,0,0,4">
+                                                    <Grid ColumnDefinitions="28,52,*,72,72">
+                                                        <TextBlock Grid.Column="0"
+                                                                   Text="⋮⋮"
+                                                                   FontWeight="Bold"
+                                                                   Foreground="{DynamicResource AppSecondaryTextBrush}"
+                                                                   HorizontalAlignment="Center"
+                                                                   VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="1"
+                                                                   Text="{Binding CodeHex}"
+                                                                   Foreground="{DynamicResource AppSecondaryTextBrush}"
+                                                                   VerticalAlignment="Center" />
+                                                        <TextBox Grid.Column="2"
+                                                                 Text="{Binding CustomName, Mode=TwoWay}"
+                                                                 Margin="0,0,8,0"
+                                                                 VerticalContentAlignment="Center" />
+                                                        <Border Grid.Column="3"
+                                                                Background="{DynamicResource AppSuccessBrush}"
+                                                                CornerRadius="4"
+                                                                Padding="6,3"
+                                                                HorizontalAlignment="Center"
+                                                                VerticalAlignment="Center"
+                                                                IsVisible="{Binding IsCurrent}">
+                                                            <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[InUseBadge]}"
+                                                                       Foreground="#FFFFFF"
+                                                                       FontSize="11"
+                                                                       FontWeight="SemiBold" />
+                                                        </Border>
+                                                        <Button Grid.Column="4"
+                                                                Content="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[SwitchButton]}"
+                                                                HorizontalAlignment="Stretch"
+                                                                HorizontalContentAlignment="Center"
+                                                                Padding="8,4"
+                                                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectedMonitor.SwitchInputSourceCommand}"
+                                                                CommandParameter="{Binding}" />
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Grid>
+                        </DataTemplate>
+                    </ContentControl.ContentTemplate>
+                </ContentControl>
+            </Border>
+        </Grid>
+
+        <!-- タブ 1: ショートカット設定画面 -->
+        <Grid Grid.Row="2"
+              RowDefinitions="Auto,*"
+              DataContext="{Binding HotkeySettings}"
+              IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectedTabIndex, Converter={StaticResource IntEqualsConverter}, ConverterParameter=1}">
+            <!-- 新規ショートカット登録パネル -->
+            <Border Grid.Row="0" Classes="card" Padding="18">
+                <Grid RowDefinitions="Auto,Auto,Auto,Auto">
+                    <TextBlock Grid.Row="0"
+                               Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[HotkeyRegisterTitle]}"
+                               FontSize="16"
+                               FontWeight="SemiBold"
+                               Margin="0,0,0,12" />
+
+                    <Grid Grid.Row="1" ColumnDefinitions="*,*,*,Auto">
+                        <!-- キー入力キャプチャ -->
+                        <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                            <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[HotkeyKeyLabel]}"
+                                       Foreground="{DynamicResource AppSecondaryTextBrush}"
+                                       FontSize="12"
+                                       Margin="0,0,0,4" />
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBox Grid.Column="0"
+                                         Text="{Binding CapturedKeyText, Mode=OneWay}"
+                                         IsReadOnly="True"
+                                         PlaceholderText="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[HotkeyKeyPlaceholder]}"
+                                         KeyDown="HotkeyCaptureBox_KeyDown"
+                                         VerticalContentAlignment="Center" />
+                                <Button Grid.Column="1"
+                                        Content="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[HotkeyClear]}"
+                                        Margin="4,0,0,0"
+                                        Padding="8,4"
+                                        Command="{Binding ClearCapturedKeyCommand}" />
+                            </Grid>
+                        </StackPanel>
+
+                        <!-- 対象モニター選択 -->
+                        <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                            <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[HotkeyTargetLabel]}"
+                                       Foreground="{DynamicResource AppSecondaryTextBrush}"
+                                       FontSize="12"
+                                       Margin="0,0,0,4" />
+                            <ComboBox ItemsSource="{Binding TargetOptions}"
+                                      SelectedItem="{Binding SelectedTargetOption, Mode=TwoWay}"
+                                      HorizontalAlignment="Stretch">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:HotkeyTargetOption">
+                                        <TextBlock Text="{Binding Label}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </StackPanel>
+
+                        <!-- アクション選択 -->
+                        <StackPanel Grid.Column="2" Margin="0,0,10,0">
+                            <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[HotkeyActionLabel]}"
+                                       Foreground="{DynamicResource AppSecondaryTextBrush}"
+                                       FontSize="12"
+                                       Margin="0,0,0,4" />
+                            <ComboBox ItemsSource="{Binding ActionOptions}"
+                                      SelectedItem="{Binding SelectedActionOption, Mode=TwoWay}"
+                                      HorizontalAlignment="Stretch">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:HotkeyActionOption">
+                                        <TextBlock Text="{Binding Label}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </StackPanel>
+
+                        <!-- 増減幅または切替先入力 -->
+                        <StackPanel Grid.Column="3" MinWidth="150">
+                            <StackPanel IsVisible="{Binding IsStepAction}">
+                                <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[HotkeyStepLabel]}"
+                                           Foreground="{DynamicResource AppSecondaryTextBrush}"
+                                           FontSize="12"
+                                           Margin="0,0,0,4" />
+                                <ComboBox ItemsSource="{Binding StepOptions}"
+                                          SelectedItem="{Binding SelectedStepPercent, Mode=TwoWay}"
+                                          HorizontalAlignment="Stretch" />
+                            </StackPanel>
+
+                            <StackPanel IsVisible="{Binding IsSingleMonitorSwitchInput}">
+                                <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[HotkeyTargetInputLabel]}"
+                                           Foreground="{DynamicResource AppSecondaryTextBrush}"
+                                           FontSize="12"
+                                           Margin="0,0,0,4" />
+                                <ComboBox ItemsSource="{Binding AvailableInputOptions}"
+                                          SelectedItem="{Binding SelectedInputOption, Mode=TwoWay}"
+                                          HorizontalAlignment="Stretch">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:InputSourceItemViewModel">
+                                            <TextBlock Text="{Binding DisplayLabel}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 全モニター一括入力切替時のモニター別入力指定 -->
+                    <StackPanel Grid.Row="2" Margin="0,12,0,0" IsVisible="{Binding IsAllMonitorsSwitchInput}">
+                        <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[HotkeyPerMonitorInputsLabel]}"
+                                   Foreground="{DynamicResource AppSecondaryTextBrush}"
+                                   FontSize="12"
+                                   Margin="0,0,0,6" />
+                        <ItemsControl ItemsSource="{Binding MonitorInputMappings}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:MonitorInputMappingViewModel">
+                                    <Grid ColumnDefinitions="240,*" Margin="0,0,0,6">
+                                        <TextBlock Grid.Column="0"
+                                                   Text="{Binding MonitorDisplayName}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,10,0" />
+                                        <ComboBox Grid.Column="1"
+                                                  ItemsSource="{Binding Choices}"
+                                                  SelectedItem="{Binding SelectedChoice, Mode=TwoWay}"
+                                                  HorizontalAlignment="Stretch">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:InputSourceChoice">
+                                                    <TextBlock Text="{Binding Label}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding StatusMessage}"
+                                   Foreground="{DynamicResource AppSecondaryTextBrush}"
+                                   VerticalAlignment="Center" />
+                        <Button Grid.Column="1"
+                                Classes="accent"
+                                Content="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[HotkeyAddButton]}"
+                                Padding="14,6"
+                                Command="{Binding AddHotkeyCommand}" />
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <!-- 登録済みショートカット一覧 -->
+            <Border Grid.Row="1" Classes="card" Margin="0,12,0,0" Padding="18">
+                <Grid RowDefinitions="Auto,*">
+                    <TextBlock Grid.Row="0"
+                               Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[HotkeyListTitle]}"
+                               FontSize="16"
+                               FontWeight="SemiBold"
+                               Margin="0,0,0,10" />
+
+                    <ScrollViewer Grid.Row="1"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding Hotkeys}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:HotkeyItemViewModel">
+                                    <Border CornerRadius="6"
+                                            BorderThickness="1"
+                                            BorderBrush="{DynamicResource AppCardBorderBrush}"
+                                            Background="{DynamicResource AppTileBackgroundBrush}"
+                                            Padding="12,8"
+                                            Margin="0,0,0,6">
+                                        <Grid ColumnDefinitions="Auto,170,*,*,Auto,Auto">
+                                            <CheckBox Grid.Column="0"
+                                                      IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+                                                      Margin="0,0,10,0"
+                                                      VerticalAlignment="Center" />
+                                            <Border Grid.Column="1"
+                                                    Background="{DynamicResource AppAccentBrush}"
+                                                    CornerRadius="4"
+                                                    Padding="8,3"
+                                                    HorizontalAlignment="Left"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding KeyDisplayText}"
+                                                           Foreground="{DynamicResource AppAccentForegroundBrush}"
+                                                           FontSize="12"
+                                                           FontWeight="SemiBold" />
+                                            </Border>
+                                            <TextBlock Grid.Column="2"
+                                                       Text="{Binding TargetDisplayName}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center"
+                                                       Margin="8,0" />
+                                            <TextBlock Grid.Column="3"
+                                                       Text="{Binding ActionDisplayText}"
+                                                       Foreground="{DynamicResource AppSecondaryTextBrush}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center"
+                                                       Margin="8,0" />
+                                            <Button Grid.Column="4"
+                                                    Content="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[HotkeyTestButton]}"
+                                                    Padding="10,4"
+                                                    Margin="0,0,6,0"
+                                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).HotkeySettings.TestHotkeyCommand}"
+                                                    CommandParameter="{Binding}" />
+                                            <Button Grid.Column="5"
+                                                    Classes="danger"
+                                                    Content="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[HotkeyDeleteButton]}"
+                                                    Padding="10,4"
+                                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).HotkeySettings.RemoveHotkeyCommand}"
+                                                    CommandParameter="{Binding}" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- フッター情報 -->
+        <Border Grid.Row="3"
+                Margin="0,12,0,0"
+                Padding="14,10"
+                CornerRadius="6"
+                BorderThickness="1"
+                Background="{DynamicResource AppInfoBarBackgroundBrush}"
+                BorderBrush="{DynamicResource AppInfoBarBorderBrush}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="ℹ" Foreground="{DynamicResource AppAccentBrush}" FontWeight="Bold" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[FooterTitle]}"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[FooterMessage]}"
+                           Foreground="{DynamicResource AppSecondaryTextBrush}"
+                           VerticalAlignment="Center" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

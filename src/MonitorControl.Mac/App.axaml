@@ -1,0 +1,101 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:MonitorControl.Mac.Converters"
+             x:Class="MonitorControl.Mac.App"
+             RequestedThemeVariant="Default">
+    <Application.Resources>
+        <ResourceDictionary>
+            <conv:IntEqualsConverter x:Key="IntEqualsConverter" />
+            <conv:StringNotEmptyConverter x:Key="StringNotEmptyConverter" />
+
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="AppWindowBackgroundBrush" Color="#F3F3F3" />
+                    <SolidColorBrush x:Key="AppCardBackgroundBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="AppCardBorderBrush" Color="#E0E0E0" />
+                    <SolidColorBrush x:Key="AppTileBackgroundBrush" Color="#F8F8F8" />
+                    <SolidColorBrush x:Key="AppTileHoverBrush" Color="#EFEFEF" />
+                    <SolidColorBrush x:Key="AppTileSelectedBackgroundBrush" Color="#EAF3FC" />
+                    <SolidColorBrush x:Key="AppPrimaryTextBrush" Color="#1A1A1A" />
+                    <SolidColorBrush x:Key="AppSecondaryTextBrush" Color="#4A4A4A" />
+                    <SolidColorBrush x:Key="AppAccentBrush" Color="#0067C0" />
+                    <SolidColorBrush x:Key="AppAccentForegroundBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="AppSuccessBrush" Color="#107C10" />
+                    <SolidColorBrush x:Key="AppInfoBadgeBackgroundBrush" Color="#E5F1FB" />
+                    <SolidColorBrush x:Key="AppInfoBadgeForegroundBrush" Color="#005A9E" />
+                    <SolidColorBrush x:Key="AppDangerBrush" Color="#C42B1C" />
+                    <SolidColorBrush x:Key="AppInfoBarBackgroundBrush" Color="#EEF4FA" />
+                    <SolidColorBrush x:Key="AppInfoBarBorderBrush" Color="#C7DFEF" />
+                </ResourceDictionary>
+
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="AppWindowBackgroundBrush" Color="#202020" />
+                    <SolidColorBrush x:Key="AppCardBackgroundBrush" Color="#2B2B2B" />
+                    <SolidColorBrush x:Key="AppCardBorderBrush" Color="#3D3D3D" />
+                    <SolidColorBrush x:Key="AppTileBackgroundBrush" Color="#333333" />
+                    <SolidColorBrush x:Key="AppTileHoverBrush" Color="#3D3D3D" />
+                    <SolidColorBrush x:Key="AppTileSelectedBackgroundBrush" Color="#23374B" />
+                    <SolidColorBrush x:Key="AppPrimaryTextBrush" Color="#F5F5F5" />
+                    <SolidColorBrush x:Key="AppSecondaryTextBrush" Color="#B8B8B8" />
+                    <SolidColorBrush x:Key="AppAccentBrush" Color="#60CDFF" />
+                    <SolidColorBrush x:Key="AppAccentForegroundBrush" Color="#101010" />
+                    <SolidColorBrush x:Key="AppSuccessBrush" Color="#4CC36B" />
+                    <SolidColorBrush x:Key="AppInfoBadgeBackgroundBrush" Color="#1F3A52" />
+                    <SolidColorBrush x:Key="AppInfoBadgeForegroundBrush" Color="#7CC7FF" />
+                    <SolidColorBrush x:Key="AppDangerBrush" Color="#FF6B6B" />
+                    <SolidColorBrush x:Key="AppInfoBarBackgroundBrush" Color="#27323F" />
+                    <SolidColorBrush x:Key="AppInfoBarBorderBrush" Color="#384B61" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+
+    <Application.Styles>
+        <FluentTheme />
+
+        <!-- カードコンテナ -->
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource AppCardBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AppCardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+
+        <!-- モニター配置タイル -->
+        <Style Selector="Button.monitor-tile">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.monitor-tile /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Border.tile-surface">
+            <Setter Property="Background" Value="{DynamicResource AppTileBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AppCardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="10" />
+        </Style>
+        <Style Selector="Button.monitor-tile:pointerover Border.tile-surface">
+            <Setter Property="Background" Value="{DynamicResource AppTileHoverBrush}" />
+        </Style>
+        <Style Selector="Border.tile-surface.selected">
+            <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+            <Setter Property="Background" Value="{DynamicResource AppTileSelectedBackgroundBrush}" />
+        </Style>
+
+        <!-- アクティブボタン（タブ・選択済みボタン等） -->
+        <Style Selector="Button.accent">
+            <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+        </Style>
+        <Style Selector="Button.danger">
+            <Setter Property="Background" Value="{DynamicResource AppDangerBrush}" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AppDangerBrush}" />
+        </Style>
+    </Application.Styles>
+</Application>

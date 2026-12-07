@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/MonitorControl.Core/MonitorControl.Core.csproj" />
     <Project Path="src/MonitorControl/MonitorControl.csproj" />
+    <Project Path="src/MonitorControl.Mac/MonitorControl.Mac.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MonitorControl.Tests/MonitorControl.Tests.csproj" />
