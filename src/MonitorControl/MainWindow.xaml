@@ -151,6 +151,7 @@
                                         Height="{Binding CanvasHeight}"
                                         Command="{Binding DataContext.SelectMonitorCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                         CommandParameter="{Binding}"
+                                        FocusVisualStyle="{x:Null}"
                                         Padding="0"
                                         Cursor="Hand">
                                     <Button.Template>
@@ -517,6 +518,8 @@
                     <!-- 検出された入力ソース一覧（リアルタイムドラッグ並び替え・名称編集・切り替え） -->
                     <ScrollViewer Grid.Row="4"
                                   Margin="0,10,0,0"
+                                  Focusable="False"
+                                  FocusVisualStyle="{x:Null}"
                                   VerticalAlignment="Stretch"
                                   HorizontalScrollBarVisibility="Disabled"
                                   VerticalScrollBarVisibility="Auto">
@@ -818,6 +821,8 @@
                                       Margin="0,0,0,10" />
 
                         <ScrollViewer Grid.Row="1"
+                                      Focusable="False"
+                                      FocusVisualStyle="{x:Null}"
                                       VerticalScrollBarVisibility="Auto"
                                       HorizontalScrollBarVisibility="Disabled">
                             <ItemsControl ItemsSource="{Binding Hotkeys}"

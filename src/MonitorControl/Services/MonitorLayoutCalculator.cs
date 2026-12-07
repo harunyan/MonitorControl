@@ -13,6 +13,7 @@ public readonly record struct CanvasRect(double Left, double Top, double Width, 
 
 /// <summary>
 /// 仮想デスクトップ上のモニター配置をキャンバスサイズへ比例スケーリングする計算クラスです。
+/// DPI スケーリング差等によるモニター間の空白ギャップは自動的に詰めて表示します。
 /// </summary>
 public static class MonitorLayoutCalculator
 {
@@ -34,14 +35,17 @@ public static class MonitorLayoutCalculator
             return result;
         }
 
+        // DPI 差などで生じるモニター間の不要な空白を詰めた座標を計算する
+        var compacted = CompactMonitorGaps(monitors);
+
         var availableWidth = Math.Max(1.0, canvasWidth - padding * 2);
         var availableHeight = Math.Max(1.0, canvasHeight - padding * 2);
 
         // 全モニターを包含する外接矩形（バウンディングボックス）を求める
-        var minLeft = monitors.Min(m => m.Bounds.Left);
-        var minTop = monitors.Min(m => m.Bounds.Top);
-        var maxRight = monitors.Max(m => m.Bounds.Right);
-        var maxBottom = monitors.Max(m => m.Bounds.Bottom);
+        var minLeft = compacted.Min(m => m.Bounds.Left);
+        var minTop = compacted.Min(m => m.Bounds.Top);
+        var maxRight = compacted.Max(m => m.Bounds.Right);
+        var maxBottom = compacted.Max(m => m.Bounds.Bottom);
 
         var totalWidth = Math.Max(1.0, maxRight - minLeft);
         var totalHeight = Math.Max(1.0, maxBottom - minTop);
@@ -56,12 +60,12 @@ public static class MonitorLayoutCalculator
         var offsetX = (canvasWidth - scaledTotalWidth) / 2.0;
         var offsetY = (canvasHeight - scaledTotalHeight) / 2.0;
 
-        foreach (var monitor in monitors)
+        foreach (var entry in compacted)
         {
-            var rawLeft = offsetX + (monitor.Bounds.Left - minLeft) * scale;
-            var rawTop = offsetY + (monitor.Bounds.Top - minTop) * scale;
-            var rawWidth = monitor.Bounds.Width * scale;
-            var rawHeight = monitor.Bounds.Height * scale;
+            var rawLeft = offsetX + (entry.Bounds.Left - minLeft) * scale;
+            var rawTop = offsetY + (entry.Bounds.Top - minTop) * scale;
+            var rawWidth = entry.Bounds.Width * scale;
+            var rawHeight = entry.Bounds.Height * scale;
 
             // 隣接モニター同士の境界が視認しやすいよう内側にわずかな隙間を設ける
             var width = Math.Max(24.0, rawWidth - TileGap);
@@ -69,9 +73,71 @@ public static class MonitorLayoutCalculator
             var left = rawLeft + TileGap / 2.0;
             var top = rawTop + TileGap / 2.0;
 
-            result[monitor.Id] = new CanvasRect(left, top, width, height);
+            result[entry.Id] = new CanvasRect(left, top, width, height);
         }
 
         return result;
     }
+
+    private static List<CompactedMonitor> CompactMonitorGaps(IReadOnlyList<DisplayMonitorInfo> monitors)
+    {
+        var items = monitors
+            .Select(m => new CompactedMonitor(m.Id, m.Bounds))
+            .ToList();
+
+        if (items.Count <= 1)
+        {
+            return items;
+        }
+
+        // X 軸方向の空白ギャップを詰める（重なりのない水平分離のみ圧縮）
+        items.Sort((a, b) => a.Bounds.Left.CompareTo(b.Bounds.Left));
+        var maxRight = items[0].Bounds.Right;
+        var cumulativeShiftX = 0;
+
+        for (var i = 1; i < items.Count; i++)
+        {
+            var current = items[i];
+            var shiftedLeft = current.Bounds.Left - cumulativeShiftX;
+            if (shiftedLeft > maxRight)
+            {
+                var gap = shiftedLeft - maxRight;
+                cumulativeShiftX += gap;
+                shiftedLeft = maxRight;
+            }
+
+            items[i] = current with
+            {
+                Bounds = current.Bounds with { Left = shiftedLeft }
+            };
+            maxRight = Math.Max(maxRight, items[i].Bounds.Right);
+        }
+
+        // Y 軸方向の空白ギャップを詰める（重なりのない垂直分離のみ圧縮）
+        items.Sort((a, b) => a.Bounds.Top.CompareTo(b.Bounds.Top));
+        var maxBottom = items[0].Bounds.Bottom;
+        var cumulativeShiftY = 0;
+
+        for (var i = 1; i < items.Count; i++)
+        {
+            var current = items[i];
+            var shiftedTop = current.Bounds.Top - cumulativeShiftY;
+            if (shiftedTop > maxBottom)
+            {
+                var gap = shiftedTop - maxBottom;
+                cumulativeShiftY += gap;
+                shiftedTop = maxBottom;
+            }
+
+            items[i] = current with
+            {
+                Bounds = current.Bounds with { Top = shiftedTop }
+            };
+            maxBottom = Math.Max(maxBottom, items[i].Bounds.Bottom);
+        }
+
+        return items;
+    }
+
+    private sealed record CompactedMonitor(string Id, MonitorBounds Bounds);
 }
