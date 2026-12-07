@@ -70,14 +70,22 @@ internal static class EdidParser
             return null;
         }
 
+        return ParseHardwareKeyFromEdid(edidBytes, instanceId);
+    }
+
+    /// <summary>
+    /// 生の EDID バイナリから「メーカーID-製品コード-シリアル番号」形式の一意キーを生成します。
+    /// </summary>
+    internal static string ParseHardwareKeyFromEdid(byte[] edidBytes, string fallbackInstanceId)
+    {
         var manufacturer = ParseManufacturerId(edidBytes);
         var productCode = BinaryPrimitives.ReadUInt16LittleEndian(edidBytes.AsSpan(10, 2));
         var serial = ParseSerialNumber(edidBytes);
 
-        // シリアル番号が空・0 のみの機種ではインスタンス ID のハッシュや文字列で区別する
+        // シリアル番号が空・0 のみの機種ではインスタンス ID で区別する
         var serialPart = !string.IsNullOrWhiteSpace(serial)
             ? serial
-            : instanceId;
+            : fallbackInstanceId;
 
         return $"{manufacturer}-{productCode:X4}-{serialPart}";
     }
