@@ -29,9 +29,18 @@ public partial class MainWindow : FluentWindow
         InitializeComponent();
 
         RestoreWindowPlacement();
+        IsVisibleChanged += OnWindowIsVisibleChanged;
 
         // OS のライト / ダークテーマ切り替えに自動追従させる
         SystemThemeWatcher.Watch(this);
+    }
+
+    private void OnWindowIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (IsVisible)
+        {
+            _ = _viewModel.CheckForUpdateIfNeededAsync();
+        }
     }
 
     /// <summary>

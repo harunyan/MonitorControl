@@ -32,6 +32,7 @@
         <Grid Grid.Row="1" Margin="24,10,24,20">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
@@ -109,8 +110,90 @@
                            VerticalAlignment="Center" />
             </Grid>
 
+            <!-- 新バージョン更新通知バー（利用可能な更新がある場合のみ表示） -->
+            <Border Grid.Row="1"
+                    CornerRadius="8"
+                    BorderThickness="1"
+                    BorderBrush="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                    Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                    Padding="12,8"
+                    Margin="0,0,0,12">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsUpdateAvailable}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <ui:SymbolIcon Grid.Column="0"
+                                   Symbol="{x:Static ui:SymbolRegular.ArrowDownload24}"
+                                   Margin="0,0,10,0"
+                                   VerticalAlignment="Center" />
+
+                    <ui:TextBlock Grid.Column="1"
+                                  Text="{Binding UpdateMessage}"
+                                  FontWeight="SemiBold"
+                                  VerticalAlignment="Center"
+                                  TextTrimming="CharacterEllipsis"
+                                  Margin="0,0,12,0" />
+
+                    <ui:Button Grid.Column="2"
+                               Content="リリース詳細"
+                               Padding="10,4"
+                               Margin="0,0,6,0"
+                               Command="{Binding OpenReleasePageCommand}" />
+
+                    <ui:Button Grid.Column="3"
+                               Appearance="Primary"
+                               Content="今すぐ更新"
+                               Padding="12,4"
+                               Margin="0,0,6,0"
+                               Command="{Binding InstallUpdateCommand}">
+                        <ui:Button.Style>
+                            <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                <Setter Property="IsEnabled" Value="True" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsUpdating}" Value="True">
+                                        <Setter Property="IsEnabled" Value="False" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ui:Button.Style>
+                    </ui:Button>
+
+                    <ui:Button Grid.Column="4"
+                               Content="✕"
+                               Padding="8,4"
+                               ToolTip="閉じる"
+                               Command="{Binding DismissUpdateCommand}">
+                        <ui:Button.Style>
+                            <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                <Setter Property="IsEnabled" Value="True" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsUpdating}" Value="True">
+                                        <Setter Property="IsEnabled" Value="False" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ui:Button.Style>
+                    </ui:Button>
+                </Grid>
+            </Border>
+
             <!-- タブ 0: モニター制御画面 -->
-            <Grid Grid.Row="1">
+            <Grid Grid.Row="2">
                 <Grid.Style>
                     <Style TargetType="Grid">
                         <Setter Property="Visibility" Value="Collapsed" />
@@ -619,7 +702,7 @@
             </Grid>
 
             <!-- タブ 1: ショートカット設定画面 -->
-            <Grid Grid.Row="1"
+            <Grid Grid.Row="2"
                   DataContext="{Binding HotkeySettings}">
                 <Grid.Style>
                     <Style TargetType="Grid">
@@ -897,7 +980,7 @@
             </Grid>
 
             <!-- フッター情報 -->
-            <ui:InfoBar Grid.Row="2"
+            <ui:InfoBar Grid.Row="3"
                         Margin="0,12,0,0"
                         Severity="Informational"
                         IsOpen="True"

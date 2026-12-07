@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -15,7 +16,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly IDdcCiService _ddcCiService;
     private readonly ISettingsService _settingsService;
     private readonly IStartupService _startupService;
+    private readonly IUpdateService _updateService;
     private bool _isInitializingAutoStart = true;
+    private DateTimeOffset _lastUpdateCheck = DateTimeOffset.MinValue;
+    private bool _isCheckingUpdate;
 
     private double _lastCanvasWidth = 800;
     private double _lastCanvasHeight = 220;
@@ -50,6 +54,23 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     private bool _isAutoStartEnabled;
 
+    [ObservableProperty]
+    private UpdateInfo? _availableUpdate;
+
+    [ObservableProperty]
+    private bool _isUpdateAvailable;
+
+    [ObservableProperty]
+    private bool _isUpdating;
+
+    [ObservableProperty]
+    private string _updateMessage = string.Empty;
+
+    /// <summary>
+    /// 更新適用のためアプリケーション終了を要求するイベントです。
+    /// </summary>
+    public event EventHandler? ExitForUpdateRequested;
+
     /// <summary>
     /// グローバルショートカット設定用 ViewModel。
     /// </summary>
@@ -73,12 +94,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IDdcCiService ddcCiService,
         ISettingsService settingsService,
         IStartupService startupService,
+        IUpdateService updateService,
         HotkeySettingsViewModel hotkeySettings)
     {
         _monitorService = monitorService;
         _ddcCiService = ddcCiService;
         _settingsService = settingsService;
         _startupService = startupService;
+        _updateService = updateService;
         HotkeySettings = hotkeySettings;
 
         _isAutoStartEnabled = _startupService.IsEnabled;
@@ -109,6 +132,91 @@ public sealed partial class MainWindowViewModel : ObservableObject
             IsAutoStartEnabled = !value;
             _isInitializingAutoStart = false;
         }
+    }
+
+    /// <summary>
+    /// 設定画面が開かれたタイミングで、必要であれば最新バージョンの確認を行います。
+    /// </summary>
+    public async Task CheckForUpdateIfNeededAsync()
+    {
+        if (_isCheckingUpdate || IsUpdating)
+        {
+            return;
+        }
+
+        if (DateTimeOffset.UtcNow - _lastUpdateCheck < TimeSpan.FromMinutes(10))
+        {
+            return;
+        }
+
+        _isCheckingUpdate = true;
+        try
+        {
+            _lastUpdateCheck = DateTimeOffset.UtcNow;
+            var update = await _updateService.CheckForUpdateAsync();
+            if (update is not null)
+            {
+                AvailableUpdate = update;
+                UpdateMessage = $"新バージョン v{update.TagName.TrimStart('v', 'V')} が GitHub に公開されています（現在: {AppVersion}）。";
+                IsUpdateAvailable = true;
+            }
+        }
+        finally
+        {
+            _isCheckingUpdate = false;
+        }
+    }
+
+    /// <summary>
+    /// 新バージョンのダウンロードと再起動更新を実行します。
+    /// </summary>
+    [RelayCommand]
+    private async Task InstallUpdateAsync()
+    {
+        if (AvailableUpdate is null || IsUpdating)
+        {
+            return;
+        }
+
+        IsUpdating = true;
+        var progress = new Progress<string>(msg => UpdateMessage = msg);
+
+        try
+        {
+            await _updateService.ApplyUpdateAndRestartAsync(AvailableUpdate, progress);
+            ExitForUpdateRequested?.Invoke(this, EventArgs.Empty);
+        }
+        catch (Exception ex)
+        {
+            IsUpdating = false;
+            UpdateMessage = $"更新に失敗しました: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// GitHub Releases ページをブラウザで開きます。
+    /// </summary>
+    [RelayCommand]
+    private void OpenReleasePage()
+    {
+        if (AvailableUpdate is null)
+        {
+            return;
+        }
+
+        Process.Start(new ProcessStartInfo(AvailableUpdate.ReleaseUrl)
+        {
+            UseShellExecute = true
+        });
+    }
+
+    /// <summary>
+    /// 更新通知バーを閉じます。
+    /// </summary>
+    [RelayCommand]
+    private void DismissUpdate()
+    {
+        IsUpdateAvailable = false;
     }
 
     /// <summary>

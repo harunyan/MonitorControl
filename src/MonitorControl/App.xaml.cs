@@ -37,6 +37,7 @@ public partial class App : Application
     {
         services.AddSingleton<ISettingsService, JsonSettingsService>();
         services.AddSingleton<IStartupService, RegistryStartupService>();
+        services.AddSingleton<IUpdateService, GitHubUpdateService>();
         services.AddSingleton<IDdcCiService, DdcCiService>();
         services.AddSingleton<IMonitorService, MonitorService>();
         services.AddSingleton<IHotkeyService, HotkeyService>();
@@ -71,6 +72,8 @@ public partial class App : Application
         ApplicationThemeManager.ApplySystemTheme();
 
         var viewModel = _serviceProvider.GetRequiredService<MainWindowViewModel>();
+        viewModel.ExitForUpdateRequested += (_, _) => ExitApplication();
+
         var mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
         MainWindow = mainWindow;
 
