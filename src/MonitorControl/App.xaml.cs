@@ -19,6 +19,7 @@ public partial class App : Application
     private SingleInstanceGuard? _singleInstanceGuard;
     private TaskbarIcon? _taskbarIcon;
     private TrayPopupWindow? _trayPopupWindow;
+    private bool _isStartupComplete;
 
     /// <summary>
     /// アプリケーションを初期化し、未処理例外ハンドラを登録します。
@@ -35,6 +36,7 @@ public partial class App : Application
     private static void ConfigureServices(IServiceCollection services)
     {
         services.AddSingleton<ISettingsService, JsonSettingsService>();
+        services.AddSingleton<IStartupService, RegistryStartupService>();
         services.AddSingleton<IDdcCiService, DdcCiService>();
         services.AddSingleton<IMonitorService, MonitorService>();
         services.AddSingleton<IHotkeyService, HotkeyService>();
@@ -75,7 +77,14 @@ public partial class App : Application
         _trayPopupWindow = new TrayPopupWindow(viewModel, ShowMainWindow);
         InitializeTrayIcon(viewModel);
 
-        mainWindow.Show();
+        // --minimized 指定時はメインウィンドウを開かずタスクトレイにのみ常駐させる
+        var startMinimized = e.Args.Any(arg => string.Equals(arg, "--minimized", StringComparison.OrdinalIgnoreCase));
+        if (!startMinimized)
+        {
+            mainWindow.Show();
+        }
+
+        _isStartupComplete = true;
     }
 
     private void InitializeTrayIcon(MainWindowViewModel viewModel)
@@ -165,8 +174,8 @@ public partial class App : Application
             MessageBoxImage.Error);
         e.Handled = true;
 
-        // 起動直後でメインウィンドウが表示できていない場合はプロセスを確実に終了する
-        if (MainWindow is null || !MainWindow.IsVisible)
+        // 起動完了前にエラーが起きた場合のみプロセスを確実に終了する
+        if (!_isStartupComplete)
         {
             Shutdown(-1);
         }

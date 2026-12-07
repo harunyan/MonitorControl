@@ -14,6 +14,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly IMonitorService _monitorService;
     private readonly IDdcCiService _ddcCiService;
     private readonly ISettingsService _settingsService;
+    private readonly IStartupService _startupService;
+    private bool _isInitializingAutoStart = true;
 
     private double _lastCanvasWidth = 800;
     private double _lastCanvasHeight = 220;
@@ -45,6 +47,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     private int _selectedTabIndex;
 
+    [ObservableProperty]
+    private bool _isAutoStartEnabled;
+
     /// <summary>
     /// グローバルショートカット設定用 ViewModel。
     /// </summary>
@@ -67,15 +72,43 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IMonitorService monitorService,
         IDdcCiService ddcCiService,
         ISettingsService settingsService,
+        IStartupService startupService,
         HotkeySettingsViewModel hotkeySettings)
     {
         _monitorService = monitorService;
         _ddcCiService = ddcCiService;
         _settingsService = settingsService;
+        _startupService = startupService;
         HotkeySettings = hotkeySettings;
+
+        _isAutoStartEnabled = _startupService.IsEnabled;
+        _isInitializingAutoStart = false;
 
         _monitorService.MonitorsChanged += OnMonitorsChanged;
         _ = RefreshMonitorsAsync();
+    }
+
+    partial void OnIsAutoStartEnabledChanged(bool value)
+    {
+        if (_isInitializingAutoStart)
+        {
+            return;
+        }
+
+        try
+        {
+            _startupService.SetEnabled(value);
+            StatusMessage = value
+                ? "Windows サインイン時の自動起動（トレイ常駐）を有効にしました。"
+                : "Windows サインイン時の自動起動を無効にしました。";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"自動起動設定の変更に失敗しました: {ex.Message}";
+            _isInitializingAutoStart = true;
+            IsAutoStartEnabled = !value;
+            _isInitializingAutoStart = false;
+        }
     }
 
     /// <summary>

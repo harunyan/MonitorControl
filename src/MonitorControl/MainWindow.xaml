@@ -51,7 +51,11 @@
                                       Margin="0,0,12,0" />
                         <ui:Badge Appearance="Info"
                                   Content="{Binding AppVersion}"
-                                  VerticalAlignment="Center" />
+                                  VerticalAlignment="Center"
+                                  Margin="0,0,16,0" />
+                        <ui:ToggleSwitch Content="サインイン時に自動起動"
+                                         IsChecked="{Binding IsAutoStartEnabled, Mode=TwoWay}"
+                                         VerticalAlignment="Center" />
                     </StackPanel>
                     <ui:TextBlock Text="{Binding StatusMessage}"
                                   Appearance="Secondary"
