@@ -16,14 +16,16 @@ public sealed class MonitorService : IMonitorService
     private const uint MonitorInfoPrimaryFlag = 0x00000001;
 
     private readonly IDdcCiService _ddcCiService;
+    private readonly IWmiBrightnessService _wmiBrightnessService;
     private bool _disposed;
 
     /// <summary>
     /// MonitorService を初期化し、ディスプレイ構成変更イベントを購読します。
     /// </summary>
-    public MonitorService(IDdcCiService ddcCiService)
+    public MonitorService(IDdcCiService ddcCiService, IWmiBrightnessService wmiBrightnessService)
     {
         _ddcCiService = ddcCiService;
+        _wmiBrightnessService = wmiBrightnessService;
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
     }
 
@@ -35,8 +37,12 @@ public sealed class MonitorService : IMonitorService
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        // Win32 のディスプレイ列挙とフレンドリーネーム取得をバックグラウンドで実行
-        var rawMonitors = await Task.Run(EnumerateRawMonitors, cancellationToken).ConfigureAwait(false);
+        // Win32 のディスプレイ列挙と WMI 内蔵ディスプレイ輝度取得を並列で開始する
+        var rawMonitorsTask = Task.Run(EnumerateRawMonitors, cancellationToken);
+        var wmiMonitorsTask = _wmiBrightnessService.GetBrightnessMonitorsAsync(cancellationToken);
+
+        var rawMonitors = await rawMonitorsTask.ConfigureAwait(false);
+        var wmiMonitors = await wmiMonitorsTask.ConfigureAwait(false);
         var monitors = new List<DisplayMonitorInfo>(rawMonitors.Count);
 
         var usedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -98,13 +104,52 @@ public sealed class MonitorService : IMonitorService
             else
             {
                 info.IsDdcSupported = false;
-                info.LastError = "DDC/CI 非対応または応答なし";
+
+                // DDC/CI 非対応のモニターに対して WMI（ノート PC 内蔵ディスプレイ）での輝度制御を試みる
+                var matchedWmi = FindMatchingWmiMonitor(raw.PnpPrefix, wmiMonitors);
+                if (matchedWmi is not null)
+                {
+                    info.IsWmiBrightnessSupported = true;
+                    info.WmiInstanceName = matchedWmi.InstanceName;
+                    info.Brightness = new VcpFeatureValue(
+                        VcpCode.Brightness,
+                        matchedWmi.CurrentBrightness,
+                        100,
+                        IsContinuous: true);
+                }
+                else
+                {
+                    info.LastError = "DDC/CI 非対応または応答なし";
+                }
             }
 
             monitors.Add(info);
         }
 
         return monitors;
+    }
+
+    private static WmiBrightnessMonitorInfo? FindMatchingWmiMonitor(
+        string? pnpPrefix,
+        IReadOnlyList<WmiBrightnessMonitorInfo> wmiMonitors)
+    {
+        if (wmiMonitors.Count == 0)
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(pnpPrefix))
+        {
+            var matched = wmiMonitors.FirstOrDefault(
+                w => w.InstanceName.StartsWith(pnpPrefix, StringComparison.OrdinalIgnoreCase));
+            if (matched is not null)
+            {
+                return matched;
+            }
+        }
+
+        // PnP プレフィックスで照合できない場合、WMI モニターが 1 台のみであればそれを採用する
+        return wmiMonitors.Count == 1 ? wmiMonitors[0] : null;
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
@@ -150,6 +195,7 @@ public sealed class MonitorService : IMonitorService
                         fallbackName,
                         "Generic Monitor",
                         meta?.StableHardwareKey,
+                        meta?.PnpPrefix,
                         (nint)hMonitor.Value,
                         0,
                         bounds,
@@ -169,6 +215,7 @@ public sealed class MonitorService : IMonitorService
                         friendlyName,
                         physicalDesc,
                         meta?.StableHardwareKey,
+                        meta?.PnpPrefix,
                         (nint)hMonitor.Value,
                         i,
                         bounds,
@@ -252,10 +299,11 @@ public sealed class MonitorService : IMonitorService
             var friendlyName = targetName.monitorFriendlyDeviceName.ToString().TrimEnd('\0');
             var devicePath = targetName.monitorDevicePath.ToString().TrimEnd('\0');
             var stableKey = EdidParser.TryGetStableHardwareKey(devicePath);
+            var pnpPrefix = EdidParser.TryExtractPnpPrefix(devicePath);
 
             if (!string.IsNullOrWhiteSpace(gdiDeviceName))
             {
-                map[gdiDeviceName] = new DisplayTargetMetadata(friendlyName, stableKey);
+                map[gdiDeviceName] = new DisplayTargetMetadata(friendlyName, stableKey, pnpPrefix);
             }
         }
 
@@ -274,13 +322,14 @@ public sealed class MonitorService : IMonitorService
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
     }
 
-    private sealed record DisplayTargetMetadata(string? FriendlyName, string? StableHardwareKey);
+    private sealed record DisplayTargetMetadata(string? FriendlyName, string? StableHardwareKey, string? PnpPrefix);
 
     private sealed record RawMonitorEntry(
         string DeviceName,
         string FriendlyName,
         string PhysicalDescription,
         string? StableHardwareKey,
+        string? PnpPrefix,
         nint MonitorHandle,
         uint PhysicalIndex,
         MonitorBounds Bounds,

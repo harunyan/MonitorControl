@@ -11,6 +11,32 @@ namespace MonitorControl.Services;
 internal static class EdidParser
 {
     /// <summary>
+    /// monitorDevicePath（例: \\?\DISPLAY#LEN4037#4&amp;...#{guid}）から
+    /// WMI InstanceName の照合に使える PnP プレフィックス（例: DISPLAY\LEN4037\4&amp;...）を抽出します。
+    /// </summary>
+    public static string? TryExtractPnpPrefix(string? monitorDevicePath)
+    {
+        if (string.IsNullOrWhiteSpace(monitorDevicePath))
+        {
+            return null;
+        }
+
+        var trimmed = monitorDevicePath;
+        if (trimmed.StartsWith(@"\\?\", StringComparison.Ordinal))
+        {
+            trimmed = trimmed[4..];
+        }
+
+        var parts = trimmed.Split('#', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 3 || !parts[0].Equals("DISPLAY", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return $@"{parts[0]}\{parts[1]}\{parts[2]}";
+    }
+
+    /// <summary>
     /// monitorDevicePath（例: \\?\DISPLAY#BNQ796D#5&amp;...#{guid}）から
     /// 「メーカーID-製品コード-シリアル番号」形式の一意キーを生成します。
     /// 取得できない場合は null を返します。

@@ -20,6 +20,7 @@ public sealed record BrightnessScaleOption(string Label, double Multiplier, doub
 public sealed partial class MonitorItemViewModel : ObservableObject
 {
     private readonly IDdcCiService _ddcCiService;
+    private readonly IWmiBrightnessService _wmiBrightnessService;
     private readonly ISettingsService _settingsService;
     private bool _isInitializing = true;
     private bool _isSyncingInputSelection;
@@ -85,10 +86,12 @@ public sealed partial class MonitorItemViewModel : ObservableObject
     public MonitorItemViewModel(
         DisplayMonitorInfo info,
         IDdcCiService ddcCiService,
+        IWmiBrightnessService wmiBrightnessService,
         ISettingsService settingsService)
     {
         Info = info;
         _ddcCiService = ddcCiService;
+        _wmiBrightnessService = wmiBrightnessService;
         _settingsService = settingsService;
         _index = info.Index;
 
@@ -116,7 +119,9 @@ public sealed partial class MonitorItemViewModel : ObservableObject
         _contrast = info.Contrast?.Percentage ?? 0;
         _statusText = info.IsDdcSupported
             ? FormatStatusText(info.Brightness?.CurrentValue ?? 0, ReportedMaxBrightness)
-            : info.LastError ?? "DDC/CI 非対応";
+            : info.IsWmiBrightnessSupported
+                ? $"WMI 輝度対応（内蔵ディスプレイ: {info.Brightness?.CurrentValue ?? 0}%）"
+                : info.LastError ?? "DDC/CI 非対応";
 
         _currentInputCode = info.InputSource?.CurrentValue;
 
@@ -204,8 +209,14 @@ public sealed partial class MonitorItemViewModel : ObservableObject
     /// <summary>プライマリモニターかどうか。</summary>
     public bool IsPrimary => Info.IsPrimary;
 
-    /// <summary>DDC/CI による輝度制御が有効かどうか。</summary>
+    /// <summary>DDC/CI による輝度・入力制御が有効かどうか。</summary>
     public bool IsDdcSupported => Info.IsDdcSupported;
+
+    /// <summary>WMI による内蔵ディスプレイ輝度制御が有効かどうか。</summary>
+    public bool IsWmiBrightnessSupported => Info.IsWmiBrightnessSupported;
+
+    /// <summary>輝度制御（DDC/CI または WMI）が有効かどうか。</summary>
+    public bool IsBrightnessSupported => Info.IsDdcSupported || Info.IsWmiBrightnessSupported;
 
     /// <summary>DDC/CI によるコントラスト制御が有効かどうか。</summary>
     public bool IsContrastSupported => Info.IsDdcSupported && Info.Contrast is not null;
@@ -435,14 +446,46 @@ public sealed partial class MonitorItemViewModel : ObservableObject
 
     partial void OnBrightnessChanged(double value)
     {
-        if (_isInitializing || !IsDdcSupported)
+        if (_isInitializing || !IsBrightnessSupported)
         {
+            return;
+        }
+
+        if (Info.IsWmiBrightnessSupported && !string.IsNullOrWhiteSpace(Info.WmiInstanceName))
+        {
+            var level = (byte)Math.Clamp(Math.Round(value), 0, 100);
+            _ = SendWmiBrightnessAsync(level);
             return;
         }
 
         var effectiveMax = Math.Max(1.0, ReportedMaxBrightness * SelectedScaleOption.Multiplier);
         var rawValue = (uint)Math.Clamp(Math.Round(value / 100.0 * effectiveMax), 0, ReportedMaxBrightness);
         _ = SendVcpAsync(VcpCode.Brightness, rawValue, updateBrightnessStatus: true);
+    }
+
+    private async Task SendWmiBrightnessAsync(byte level)
+    {
+        try
+        {
+            var success = await _wmiBrightnessService.SetBrightnessDebouncedAsync(
+                Info.Id,
+                Info.WmiInstanceName!,
+                level);
+
+            if (success && Info.Brightness is not null)
+            {
+                Info.Brightness = Info.Brightness with { CurrentValue = level };
+                StatusText = $"WMI 輝度対応（内蔵ディスプレイ: {level}%）";
+            }
+            else
+            {
+                StatusText = "WMI 輝度設定に失敗しました";
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"WMI エラー: {ex.Message}";
+        }
     }
 
     partial void OnContrastChanged(int value)

@@ -14,6 +14,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 {
     private readonly IMonitorService _monitorService;
     private readonly IDdcCiService _ddcCiService;
+    private readonly IWmiBrightnessService _wmiBrightnessService;
     private readonly ISettingsService _settingsService;
     private readonly IStartupService _startupService;
     private readonly IUpdateService _updateService;
@@ -92,6 +93,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public MainWindowViewModel(
         IMonitorService monitorService,
         IDdcCiService ddcCiService,
+        IWmiBrightnessService wmiBrightnessService,
         ISettingsService settingsService,
         IStartupService startupService,
         IUpdateService updateService,
@@ -99,6 +101,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         _monitorService = monitorService;
         _ddcCiService = ddcCiService;
+        _wmiBrightnessService = wmiBrightnessService;
         _settingsService = settingsService;
         _startupService = startupService;
         _updateService = updateService;
@@ -376,7 +379,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
             Monitors.Clear();
             for (var i = 0; i < ordered.Count; i++)
             {
-                var vm = new MonitorItemViewModel(ordered[i].Info, _ddcCiService, _settingsService)
+                var vm = new MonitorItemViewModel(
+                    ordered[i].Info,
+                    _ddcCiService,
+                    _wmiBrightnessService,
+                    _settingsService)
                 {
                     Index = i + 1
                 };
@@ -392,8 +399,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
             HotkeySettings.UpdateMonitors(Monitors);
             NotifyOrderCommandsCanExecute();
 
-            var ddcCount = detected.Count(m => m.IsDdcSupported);
-            StatusMessage = $"{detected.Count} 台のモニターを検出しました（DDC/CI 対応: {ddcCount} 台）。配置図または並び順バーから選択・制御できます。";
+            var controllableCount = detected.Count(m => m.IsDdcSupported || m.IsWmiBrightnessSupported);
+            StatusMessage = $"{detected.Count} 台のモニターを検出しました（輝度制御対応: {controllableCount} 台）。配置図または並び順バーから選択・制御できます。";
         }
         catch (Exception ex)
         {

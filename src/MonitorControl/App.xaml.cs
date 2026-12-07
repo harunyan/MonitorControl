@@ -39,6 +39,7 @@ public partial class App : Application
         services.AddSingleton<IStartupService, RegistryStartupService>();
         services.AddSingleton<IUpdateService, GitHubUpdateService>();
         services.AddSingleton<IDdcCiService, DdcCiService>();
+        services.AddSingleton<IWmiBrightnessService, WmiBrightnessService>();
         services.AddSingleton<IMonitorService, MonitorService>();
         services.AddSingleton<IHotkeyService, HotkeyService>();
         services.AddSingleton<OsdWindow>();

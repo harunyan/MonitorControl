@@ -539,7 +539,7 @@
                                 LargeChange="{Binding BrightnessLargeStep}"
                                 IsSnapToTickEnabled="True"
                                 Value="{Binding Brightness, Mode=TwoWay}"
-                                IsEnabled="{Binding IsDdcSupported}"
+                                IsEnabled="{Binding IsBrightnessSupported}"
                                 VerticalAlignment="Center" />
 
                         <ui:TextBlock Grid.Column="2"

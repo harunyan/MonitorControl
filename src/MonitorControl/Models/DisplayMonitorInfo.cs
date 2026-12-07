@@ -35,6 +35,12 @@ public sealed class DisplayMonitorInfo
     /// <summary>DDC/CI による制御に対応しているかどうか。</summary>
     public bool IsDdcSupported { get; set; }
 
+    /// <summary>WMI による内蔵ディスプレイ輝度制御に対応しているかどうか。</summary>
+    public bool IsWmiBrightnessSupported { get; set; }
+
+    /// <summary>WMI (WmiMonitorBrightness) のインスタンス名。</summary>
+    public string? WmiInstanceName { get; set; }
+
     /// <summary>現在取得されている輝度（0〜100% 目安、または生値）。</summary>
     public VcpFeatureValue? Brightness { get; set; }
 

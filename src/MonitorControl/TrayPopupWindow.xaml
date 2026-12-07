@@ -122,7 +122,7 @@
                                             LargeChange="{Binding BrightnessLargeStep}"
                                             IsSnapToTickEnabled="True"
                                             Value="{Binding Brightness, Mode=TwoWay}"
-                                            IsEnabled="{Binding IsDdcSupported}" />
+                                            IsEnabled="{Binding IsBrightnessSupported}" />
 
                                     <!-- 入力ソース切り替え（対応入力が 2 つ以上ある場合） -->
                                     <Grid Grid.Row="2" Margin="0,8,0,0">

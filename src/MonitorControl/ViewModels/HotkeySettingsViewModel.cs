@@ -381,9 +381,11 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
 
     private async Task ExecuteHotkeyAsync(HotkeyBinding binding)
     {
+        var isBrightnessAction = binding.Action is HotkeyActionType.BrightnessUp or HotkeyActionType.BrightnessDown;
+
         var targets = string.IsNullOrEmpty(binding.TargetMonitorId)
-            ? _availableMonitors.Where(m => m.IsDdcSupported).ToList()
-            : _availableMonitors.Where(m => m.Id == binding.TargetMonitorId && m.IsDdcSupported).ToList();
+            ? _availableMonitors.Where(m => isBrightnessAction ? m.IsBrightnessSupported : m.IsDdcSupported).ToList()
+            : _availableMonitors.Where(m => m.Id == binding.TargetMonitorId && (isBrightnessAction ? m.IsBrightnessSupported : m.IsDdcSupported)).ToList();
 
         if (targets.Count == 0)
         {
