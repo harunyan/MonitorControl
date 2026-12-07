@@ -5,6 +5,7 @@
                  xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  xmlns:vm="clr-namespace:MonitorControl.ViewModels"
+                 xmlns:svc="clr-namespace:MonitorControl.Services"
                  mc:Ignorable="d"
                  d:DataContext="{d:DesignInstance Type=vm:MainWindowViewModel, IsDesignTimeCreatable=False}"
                  Title="{Binding ApplicationTitle}"
@@ -37,16 +38,21 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- ヘッダー -->
+            <!-- ヘッダー（2段構成で要素の重なりを防止） -->
             <Grid Grid.Row="0" Margin="0,0,0,12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
 
-                <StackPanel Grid.Column="0">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <!-- 1段目：タイトル＋グローバル設定（自動起動・言語） -->
+                <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                         <!-- Moni と Con をオレンジ・ゴールドで強調表示（通称 MoniCon） -->
                         <ui:TextBlock FontTypography="Title"
                                       Margin="0,0,12,0">
@@ -54,62 +60,87 @@
                         </ui:TextBlock>
                         <ui:Badge Appearance="Info"
                                   Content="{Binding AppVersion}"
-                                  VerticalAlignment="Center"
-                                  Margin="0,0,16,0" />
-                        <ui:ToggleSwitch Content="サインイン時に自動起動"
-                                         IsChecked="{Binding IsAutoStartEnabled, Mode=TwoWay}"
-                                         VerticalAlignment="Center" />
+                                  VerticalAlignment="Center" />
                     </StackPanel>
-                    <ui:TextBlock Text="{Binding StatusMessage}"
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <ui:ToggleSwitch Content="{Binding [AutoStartToggle], Source={x:Static svc:LocalizationService.Current}}"
+                                         IsChecked="{Binding IsAutoStartEnabled, Mode=TwoWay}"
+                                         VerticalAlignment="Center"
+                                         Margin="0,0,16,0" />
+                        <ui:TextBlock Text="{Binding [LanguageLabel], Source={x:Static svc:LocalizationService.Current}}"
+                                      Appearance="Secondary"
+                                      VerticalAlignment="Center"
+                                      Margin="0,0,6,0" />
+                        <ComboBox ItemsSource="{Binding LanguageOptions}"
+                                  SelectedItem="{Binding SelectedLanguageOption, Mode=TwoWay}"
+                                  DisplayMemberPath="Label"
+                                  MinWidth="96"
+                                  VerticalAlignment="Center" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- 2段目：ステータス＋タブ切替・再検出 -->
+                <Grid Grid.Row="1" Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <ui:TextBlock Grid.Column="0"
+                                  Text="{Binding StatusMessage}"
                                   Appearance="Secondary"
-                                  Margin="0,4,0,0" />
-                </StackPanel>
+                                  TextTrimming="CharacterEllipsis"
+                                  VerticalAlignment="Center"
+                                  Margin="0,0,12,0" />
 
-                <!-- 画面切替タブボタン -->
-                <StackPanel Grid.Column="1"
-                            Orientation="Horizontal"
-                            VerticalAlignment="Center"
-                            Margin="0,0,12,0">
-                    <ui:Button Content="モニター制御"
-                               Icon="{ui:SymbolIcon Desktop24}"
-                               Padding="12,6"
-                               Margin="0,0,6,0"
-                               Command="{Binding SelectTabCommand}"
-                               CommandParameter="0">
-                        <ui:Button.Style>
-                            <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
-                                <Setter Property="Appearance" Value="Secondary" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding SelectedTabIndex}" Value="0">
-                                        <Setter Property="Appearance" Value="Primary" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </ui:Button.Style>
-                    </ui:Button>
-                    <ui:Button Content="ショートカット設定"
-                               Icon="{ui:SymbolIcon Keyboard24}"
-                               Padding="12,6"
-                               Command="{Binding SelectTabCommand}"
-                               CommandParameter="1">
-                        <ui:Button.Style>
-                            <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
-                                <Setter Property="Appearance" Value="Secondary" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding SelectedTabIndex}" Value="1">
-                                        <Setter Property="Appearance" Value="Primary" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </ui:Button.Style>
-                    </ui:Button>
-                </StackPanel>
+                    <!-- 画面切替タブボタン -->
+                    <StackPanel Grid.Column="1"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Center"
+                                Margin="0,0,10,0">
+                        <ui:Button Content="{Binding [TabMonitorControl], Source={x:Static svc:LocalizationService.Current}}"
+                                   Icon="{ui:SymbolIcon Desktop24}"
+                                   Padding="12,6"
+                                   Margin="0,0,6,0"
+                                   Command="{Binding SelectTabCommand}"
+                                   CommandParameter="0">
+                            <ui:Button.Style>
+                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                    <Setter Property="Appearance" Value="Secondary" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedTabIndex}" Value="0">
+                                            <Setter Property="Appearance" Value="Primary" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:Button.Style>
+                        </ui:Button>
+                        <ui:Button Content="{Binding [TabShortcutSettings], Source={x:Static svc:LocalizationService.Current}}"
+                                   Icon="{ui:SymbolIcon Keyboard24}"
+                                   Padding="12,6"
+                                   Command="{Binding SelectTabCommand}"
+                                   CommandParameter="1">
+                            <ui:Button.Style>
+                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                    <Setter Property="Appearance" Value="Secondary" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedTabIndex}" Value="1">
+                                            <Setter Property="Appearance" Value="Primary" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:Button.Style>
+                        </ui:Button>
+                    </StackPanel>
 
-                <ui:Button Grid.Column="2"
-                           Content="再検出"
-                           Icon="{ui:SymbolIcon ArrowClockwise24}"
-                           Command="{Binding RefreshMonitorsCommand}"
-                           VerticalAlignment="Center" />
+                    <ui:Button Grid.Column="2"
+                               Content="{Binding [RefreshButton], Source={x:Static svc:LocalizationService.Current}}"
+                               Icon="{ui:SymbolIcon ArrowClockwise24}"
+                               Command="{Binding RefreshMonitorsCommand}"
+                               VerticalAlignment="Center" />
+                </Grid>
             </Grid>
 
             <!-- 新バージョン更新通知バー（利用可能な更新がある場合のみ表示） -->
@@ -152,14 +183,14 @@
                                   Margin="0,0,12,0" />
 
                     <ui:Button Grid.Column="2"
-                               Content="リリース詳細"
+                               Content="{Binding [UpdateReleaseDetails], Source={x:Static svc:LocalizationService.Current}}"
                                Padding="10,4"
                                Margin="0,0,6,0"
                                Command="{Binding OpenReleasePageCommand}" />
 
                     <ui:Button Grid.Column="3"
                                Appearance="Primary"
-                               Content="今すぐ更新"
+                               Content="{Binding [UpdateInstallNow], Source={x:Static svc:LocalizationService.Current}}"
                                Padding="12,4"
                                Margin="0,0,6,0"
                                Command="{Binding InstallUpdateCommand}">
@@ -178,7 +209,7 @@
                     <ui:Button Grid.Column="4"
                                Content="✕"
                                Padding="8,4"
-                               ToolTip="閉じる"
+                               ToolTip="{Binding [UpdateCloseTooltip], Source={x:Static svc:LocalizationService.Current}}"
                                Command="{Binding DismissUpdateCommand}">
                         <ui:Button.Style>
                             <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
@@ -261,7 +292,7 @@
                                                     <!-- 上段：プライマリ表示と輝度 -->
                                                     <Grid Grid.Row="0">
                                                         <ui:Badge Appearance="Success"
-                                                                  Content="プライマリ"
+                                                                  Content="{Binding [PrimaryBadge], Source={x:Static svc:LocalizationService.Current}}"
                                                                   HorizontalAlignment="Left">
                                                             <ui:Badge.Style>
                                                                 <Style TargetType="ui:Badge">
@@ -363,7 +394,7 @@
                                              Width="44"
                                              Height="44"
                                              Margin="0,0,0,12" />
-                            <ui:TextBlock Text="ディスプレイ構成と DDC/CI を読み込んでいます..."
+                            <ui:TextBlock Text="{Binding [LoadingMonitors], Source={x:Static svc:LocalizationService.Current}}"
                                           Appearance="Secondary"
                                           HorizontalAlignment="Center" />
                         </StackPanel>
@@ -392,7 +423,7 @@
                 </Grid.ColumnDefinitions>
 
                 <ui:TextBlock Grid.Column="0"
-                              Text="並び順:"
+                              Text="{Binding [OrderLabel], Source={x:Static svc:LocalizationService.Current}}"
                               Appearance="Secondary"
                               VerticalAlignment="Center"
                               Margin="0,0,10,0" />
@@ -429,11 +460,11 @@
                 </ItemsControl>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <ui:Button Content="◀ 前へ"
+                    <ui:Button Content="{Binding [MoveEarlier], Source={x:Static svc:LocalizationService.Current}}"
                                Padding="10,4"
                                Margin="0,0,6,0"
                                Command="{Binding MoveSelectedMonitorEarlierCommand}" />
-                    <ui:Button Content="後へ ▶"
+                    <ui:Button Content="{Binding [MoveLater], Source={x:Static svc:LocalizationService.Current}}"
                                Padding="10,4"
                                Command="{Binding MoveSelectedMonitorLaterCommand}" />
                 </StackPanel>
@@ -479,7 +510,7 @@
                                          Padding="0"
                                          VerticalContentAlignment="Center" />
                                 <ui:Badge Appearance="Success"
-                                          Content="プライマリ"
+                                          Content="{Binding [PrimaryBadge], Source={x:Static svc:LocalizationService.Current}}"
                                           Margin="8,0,0,0">
                                     <ui:Badge.Style>
                                         <Style TargetType="ui:Badge">
@@ -508,7 +539,7 @@
                                         HorizontalAlignment="Right"
                                         Margin="0,6,0,0"
                                         IsEnabled="{Binding IsDdcSupported}">
-                                <ui:TextBlock Text="輝度スケール補正:"
+                                <ui:TextBlock Text="{Binding [ScaleCorrectionLabel], Source={x:Static svc:LocalizationService.Current}}"
                                               Appearance="Secondary"
                                               VerticalAlignment="Center"
                                               Margin="0,0,8,0" />
@@ -530,7 +561,7 @@
 
                         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                             <ui:SymbolIcon Symbol="BrightnessHigh24" Margin="0,0,8,0" />
-                            <ui:TextBlock Text="輝度" VerticalAlignment="Center" />
+                            <ui:TextBlock Text="{Binding [BrightnessLabel], Source={x:Static svc:LocalizationService.Current}}" VerticalAlignment="Center" />
                         </StackPanel>
 
                         <Slider Grid.Column="1"
@@ -560,7 +591,7 @@
 
                         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                             <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.DarkTheme24}" Margin="0,0,8,0" />
-                            <ui:TextBlock Text="コントラスト" VerticalAlignment="Center" />
+                            <ui:TextBlock Text="{Binding [ContrastLabel], Source={x:Static svc:LocalizationService.Current}}" VerticalAlignment="Center" />
                         </StackPanel>
 
                         <Slider Grid.Column="1"
@@ -588,7 +619,7 @@
 
                         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                             <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.PlugConnected24}" Margin="0,0,8,0" />
-                            <ui:TextBlock Text="現在の入力" VerticalAlignment="Center" />
+                            <ui:TextBlock Text="{Binding [CurrentInputLabel], Source={x:Static svc:LocalizationService.Current}}" VerticalAlignment="Center" />
                         </StackPanel>
 
                         <ui:Badge Grid.Column="1"
@@ -598,7 +629,7 @@
                                   Margin="0,0,12,0" />
 
                         <ui:TextBlock Grid.Column="2"
-                                      Text="※ 左端の ⋮⋮ を掴んで上下にドラッグするとリアルタイムで並び替えできます"
+                                      Text="{Binding [InputHint], Source={x:Static svc:LocalizationService.Current}}"
                                       Appearance="Secondary"
                                       FontSize="12"
                                       VerticalAlignment="Center" />
@@ -647,7 +678,7 @@
                                             <Border Grid.Column="0"
                                                     Background="Transparent"
                                                     Cursor="SizeAll"
-                                                    ToolTip="掴んで上下にドラッグで並び替え"
+                                                    ToolTip="{Binding [InputDragTooltip], Source={x:Static svc:LocalizationService.Current}}"
                                                     MouseLeftButtonDown="InputDragHandle_MouseLeftButtonDown"
                                                     MouseMove="InputDragHandle_MouseMove"
                                                     MouseLeftButtonUp="InputDragHandle_MouseLeftButtonUp"
@@ -672,7 +703,7 @@
 
                                             <ui:Badge Grid.Column="3"
                                                       Appearance="Success"
-                                                      Content="使用中"
+                                                      Content="{Binding [InUseBadge], Source={x:Static svc:LocalizationService.Current}}"
                                                       HorizontalAlignment="Center"
                                                       VerticalAlignment="Center">
                                                 <ui:Badge.Style>
@@ -688,7 +719,7 @@
                                             </ui:Badge>
 
                                             <ui:Button Grid.Column="4"
-                                                       Content="切替"
+                                                       Content="{Binding [SwitchButton], Source={x:Static svc:LocalizationService.Current}}"
                                                        HorizontalAlignment="Stretch"
                                                        Padding="8,4"
                                                        Command="{Binding DataContext.SwitchInputSourceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
@@ -732,7 +763,7 @@
                         </Grid.RowDefinitions>
 
                         <ui:TextBlock Grid.Row="0"
-                                      Text="新しいグローバルショートカットを登録"
+                                      Text="{Binding [HotkeyRegisterTitle], Source={x:Static svc:LocalizationService.Current}}"
                                       FontTypography="Subtitle"
                                       Margin="0,0,0,12" />
 
@@ -746,7 +777,7 @@
 
                             <!-- キー入力キャプチャ -->
                             <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                                <ui:TextBlock Text="ショートカットキー（クリックして押下）"
+                                <ui:TextBlock Text="{Binding [HotkeyKeyLabel], Source={x:Static svc:LocalizationService.Current}}"
                                               Appearance="Secondary"
                                               FontSize="12"
                                               Margin="0,0,0,4" />
@@ -758,11 +789,11 @@
                                     <ui:TextBox Grid.Column="0"
                                                 Text="{Binding CapturedKeyText, Mode=OneWay}"
                                                 IsReadOnly="True"
-                                                PlaceholderText="例: Ctrl + Alt + Up"
+                                                PlaceholderText="{Binding [HotkeyKeyPlaceholder], Source={x:Static svc:LocalizationService.Current}}"
                                                 PreviewKeyDown="HotkeyCaptureBox_PreviewKeyDown"
                                                 VerticalContentAlignment="Center" />
                                     <ui:Button Grid.Column="1"
-                                               Content="クリア"
+                                               Content="{Binding [HotkeyClear], Source={x:Static svc:LocalizationService.Current}}"
                                                Margin="4,0,0,0"
                                                Padding="8,4"
                                                Command="{Binding ClearCapturedKeyCommand}" />
@@ -771,7 +802,7 @@
 
                             <!-- 対象モニター選択 -->
                             <StackPanel Grid.Column="1" Margin="0,0,10,0">
-                                <ui:TextBlock Text="対象モニター"
+                                <ui:TextBlock Text="{Binding [HotkeyTargetLabel], Source={x:Static svc:LocalizationService.Current}}"
                                               Appearance="Secondary"
                                               FontSize="12"
                                               Margin="0,0,0,4" />
@@ -782,7 +813,7 @@
 
                             <!-- アクション選択 -->
                             <StackPanel Grid.Column="2" Margin="0,0,10,0">
-                                <ui:TextBlock Text="アクション"
+                                <ui:TextBlock Text="{Binding [HotkeyActionLabel], Source={x:Static svc:LocalizationService.Current}}"
                                               Appearance="Secondary"
                                               FontSize="12"
                                               Margin="0,0,0,4" />
@@ -804,7 +835,7 @@
                                             </Style.Triggers>
                                         </Style>
                                     </StackPanel.Style>
-                                    <ui:TextBlock Text="変化量 (%)"
+                                    <ui:TextBlock Text="{Binding [HotkeyStepLabel], Source={x:Static svc:LocalizationService.Current}}"
                                                   Appearance="Secondary"
                                                   FontSize="12"
                                                   Margin="0,0,0,4" />
@@ -823,7 +854,7 @@
                                             </Style.Triggers>
                                         </Style>
                                     </StackPanel.Style>
-                                    <ui:TextBlock Text="切り替え先入力"
+                                    <ui:TextBlock Text="{Binding [HotkeyTargetInputLabel], Source={x:Static svc:LocalizationService.Current}}"
                                                   Appearance="Secondary"
                                                   FontSize="12"
                                                   Margin="0,0,0,4" />
@@ -846,7 +877,7 @@
                                     </Style.Triggers>
                                 </Style>
                             </StackPanel.Style>
-                            <ui:TextBlock Text="モニターごとの切り替え先入力"
+                            <ui:TextBlock Text="{Binding [HotkeyPerMonitorInputsLabel], Source={x:Static svc:LocalizationService.Current}}"
                                           Appearance="Secondary"
                                           FontSize="12"
                                           Margin="0,0,0,6" />
@@ -884,7 +915,7 @@
                                           VerticalAlignment="Center" />
                             <ui:Button Grid.Column="1"
                                        Appearance="Primary"
-                                       Content="ショートカットを追加"
+                                       Content="{Binding [HotkeyAddButton], Source={x:Static svc:LocalizationService.Current}}"
                                        Icon="{ui:SymbolIcon Add24}"
                                        Command="{Binding AddHotkeyCommand}" />
                         </Grid>
@@ -905,7 +936,7 @@
                         </Grid.RowDefinitions>
 
                         <ui:TextBlock Grid.Row="0"
-                                      Text="登録済みショートカット一覧"
+                                      Text="{Binding [HotkeyListTitle], Source={x:Static svc:LocalizationService.Current}}"
                                       FontTypography="Subtitle"
                                       Margin="0,0,0,10" />
 
@@ -959,14 +990,14 @@
                                                               Margin="8,0" />
 
                                                 <ui:Button Grid.Column="4"
-                                                           Content="テスト"
+                                                           Content="{Binding [HotkeyTestButton], Source={x:Static svc:LocalizationService.Current}}"
                                                            Padding="10,4"
                                                            Margin="0,0,6,0"
                                                            Command="{Binding DataContext.TestHotkeyCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                            CommandParameter="{Binding}" />
 
                                                 <ui:Button Grid.Column="5"
-                                                           Content="削除"
+                                                           Content="{Binding [HotkeyDeleteButton], Source={x:Static svc:LocalizationService.Current}}"
                                                            Appearance="Danger"
                                                            Padding="10,4"
                                                            Command="{Binding DataContext.RemoveHotkeyCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
@@ -987,8 +1018,8 @@
                         Severity="Informational"
                         IsOpen="True"
                         IsClosable="False"
-                        Title="設定保存・並び順変更に対応"
-                        Message="輝度スケール補正・入力名・モニター並び順は自動保存されます（%LocalAppData%\MonitorControl\settings.json）。" />
+                        Title="{Binding [FooterTitle], Source={x:Static svc:LocalizationService.Current}}"
+                        Message="{Binding [FooterMessage], Source={x:Static svc:LocalizationService.Current}}" />
         </Grid>
     </Grid>
 </ui:FluentWindow>

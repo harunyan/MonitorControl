@@ -69,6 +69,10 @@ public partial class App : Application
         ConfigureServices(services);
         _serviceProvider = services.BuildServiceProvider();
 
+        // 保存された言語設定を起動直後に適用する
+        var settingsService = _serviceProvider.GetRequiredService<ISettingsService>();
+        LocalizationService.Current.SetLanguage(settingsService.Current.Language);
+
         // 起動直後から OS のライト / ダークテーマに合わせて全ブラシを適用する
         ApplicationThemeManager.ApplySystemTheme();
 
@@ -95,14 +99,24 @@ public partial class App : Application
     {
         var menu = new ContextMenu();
 
-        var openItem = new MenuItem { Header = "設定を開く" };
+        var openItem = new MenuItem { Header = LocalizationService.Current["TrayMenuOpenSettings"] };
         openItem.Click += (_, _) => ShowMainWindow();
 
-        var refreshItem = new MenuItem { Header = "モニター再検出" };
+        var refreshItem = new MenuItem { Header = LocalizationService.Current["TrayMenuRefresh"] };
         refreshItem.Click += (_, _) => _ = viewModel.RefreshMonitorsAsync();
 
-        var exitItem = new MenuItem { Header = "終了" };
+        var exitItem = new MenuItem { Header = LocalizationService.Current["TrayMenuExit"] };
         exitItem.Click += (_, _) => ExitApplication();
+
+        LocalizationService.Current.LanguageChanged += (_, _) =>
+        {
+            Dispatcher.InvokeAsync(() =>
+            {
+                openItem.Header = LocalizationService.Current["TrayMenuOpenSettings"];
+                refreshItem.Header = LocalizationService.Current["TrayMenuRefresh"];
+                exitItem.Header = LocalizationService.Current["TrayMenuExit"];
+            });
+        };
 
         menu.Items.Add(openItem);
         menu.Items.Add(refreshItem);
@@ -172,8 +186,8 @@ public partial class App : Application
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         MessageBox.Show(
-            $"予期しないエラーが発生しました:\n\n{e.Exception}",
-            "MonitorControl エラー",
+            LocalizationService.Current.Format("UnhandledErrorBody", e.Exception),
+            LocalizationService.Current["UnhandledErrorTitle"],
             MessageBoxButton.OK,
             MessageBoxImage.Error);
         e.Handled = true;

@@ -119,7 +119,7 @@ public sealed class MonitorService : IMonitorService
                 }
                 else
                 {
-                    info.LastError = "DDC/CI 非対応または応答なし";
+                    info.LastError = LocalizationService.Current["DdcNotSupported"];
                 }
             }
 

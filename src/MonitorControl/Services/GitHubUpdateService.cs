@@ -112,7 +112,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         }
         Directory.CreateDirectory(extractDir);
 
-        progress?.Report($"v{updateInfo.TagName} をダウンロードしています...");
+        progress?.Report(LocalizationService.Current.Format("UpdateDownloading", updateInfo.TagName.TrimStart('v', 'V')));
         using (var response = await _httpClient.GetAsync(updateInfo.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false))
         {
             response.EnsureSuccessStatusCode();
@@ -121,7 +121,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
             await sourceStream.CopyToAsync(fileStream, cancellationToken).ConfigureAwait(false);
         }
 
-        progress?.Report("更新ファイルを展開しています...");
+        progress?.Report(LocalizationService.Current["UpdateExtracting"]);
         ZipFile.ExtractToDirectory(zipPath, extractDir, overwriteFiles: true);
 
         var extractedExe = Directory.EnumerateFiles(extractDir, "MonitorControl.exe", SearchOption.AllDirectories)
@@ -136,7 +136,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         var scriptContent = BuildUpdaterScript(Environment.ProcessId, sourceDir, installDir, currentExePath, workRoot);
         await File.WriteAllTextAsync(scriptPath, scriptContent, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), cancellationToken).ConfigureAwait(false);
 
-        progress?.Report("更新を適用して再起動しています...");
+        progress?.Report(LocalizationService.Current["UpdateRestarting"]);
         var psi = new ProcessStartInfo
         {
             FileName = "powershell.exe",

@@ -11,7 +11,20 @@ namespace MonitorControl.ViewModels;
 /// <summary>
 /// ショートカットのアクション選択肢を表します。
 /// </summary>
-public sealed record HotkeyActionOption(HotkeyActionType Action, string Label);
+public sealed partial class HotkeyActionOption(HotkeyActionType action, string labelKey) : ObservableObject
+{
+    /// <summary>アクション種別。</summary>
+    public HotkeyActionType Action { get; } = action;
+
+    /// <summary>ローカライズキー。</summary>
+    public string LabelKey { get; } = labelKey;
+
+    /// <summary>現在の言語に応じた表示名。</summary>
+    public string Label => LocalizationService.Current[LabelKey];
+
+    /// <summary>言語変更時に表示名の再評価を通知します。</summary>
+    public void NotifyLabelChanged() => OnPropertyChanged(nameof(Label));
+}
 
 /// <summary>
 /// ショートカットの対象モニター選択肢を表します。
@@ -42,7 +55,7 @@ public sealed partial class MonitorInputMappingViewModel : ObservableObject
         MonitorId = monitorId;
         MonitorDisplayName = monitorDisplayName;
 
-        var list = new List<InputSourceChoice> { new(null, "（変更しない）") };
+        var list = new List<InputSourceChoice> { new(null, LocalizationService.Current["HotkeyDoNotChange"]) };
         foreach (var input in availableInputs)
         {
             list.Add(new InputSourceChoice(input.Code, input.DisplayLabel));
@@ -94,17 +107,17 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
     private InputSourceItemViewModel? _selectedInputOption;
 
     [ObservableProperty]
-    private string _statusMessage = "登録したいショートカットキー欄をクリックしてキーを押してください。";
+    private string _statusMessage = string.Empty;
 
     /// <summary>選択可能なアクション一覧。</summary>
     public IReadOnlyList<HotkeyActionOption> ActionOptions { get; } =
     [
-        new(HotkeyActionType.BrightnessUp, "輝度を上げる"),
-        new(HotkeyActionType.BrightnessDown, "輝度を下げる"),
-        new(HotkeyActionType.ContrastUp, "コントラストを上げる"),
-        new(HotkeyActionType.ContrastDown, "コントラストを下げる"),
-        new(HotkeyActionType.SwitchInput, "指定の入力へ切り替え"),
-        new(HotkeyActionType.CycleInput, "次の入力へ順番に切り替え")
+        new(HotkeyActionType.BrightnessUp, "ActionBrightnessUp"),
+        new(HotkeyActionType.BrightnessDown, "ActionBrightnessDown"),
+        new(HotkeyActionType.ContrastUp, "ActionContrastUp"),
+        new(HotkeyActionType.ContrastDown, "ActionContrastDown"),
+        new(HotkeyActionType.SwitchInput, "ActionSwitchInput"),
+        new(HotkeyActionType.CycleInput, "ActionCycleInput")
     ];
 
     /// <summary>輝度・コントラスト増減幅の選択肢（%）。</summary>
@@ -152,12 +165,26 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
         _osdWindow = osdWindow;
 
         _selectedActionOption = ActionOptions[0];
+        _statusMessage = LocalizationService.Current["HotkeyPromptPressKey"];
         _hotkeyService.HotkeyTriggered += OnHotkeyTriggered;
 
-        TargetOptions.Add(new HotkeyTargetOption(null, "全モニター一括"));
+        TargetOptions.Add(new HotkeyTargetOption(null, LocalizationService.Current["HotkeyAllMonitors"]));
         _selectedTargetOption = TargetOptions[0];
 
         ReloadHotkeysFromSettings();
+    }
+
+    /// <summary>
+    /// 表示言語切り替え時にアクション選択肢・対象一覧・登録済み一覧の表示を更新します。
+    /// </summary>
+    public void RefreshLocalizedText()
+    {
+        foreach (var option in ActionOptions)
+        {
+            option.NotifyLabelChanged();
+        }
+
+        UpdateMonitors(_availableMonitors);
     }
 
     /// <summary>
@@ -169,7 +196,7 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
 
         var previousTargetId = SelectedTargetOption?.MonitorId;
         TargetOptions.Clear();
-        TargetOptions.Add(new HotkeyTargetOption(null, "全モニター一括"));
+        TargetOptions.Add(new HotkeyTargetOption(null, LocalizationService.Current["HotkeyAllMonitors"]));
 
         foreach (var monitor in monitors)
         {
@@ -212,7 +239,7 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
     {
         if (CapturedVirtualKey == 0 || string.IsNullOrWhiteSpace(CapturedKeyText))
         {
-            StatusMessage = "先にショートカットキーを入力してください。";
+            StatusMessage = LocalizationService.Current["HotkeyPromptNeedKey"];
             return;
         }
 
@@ -220,7 +247,7 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
 
         if (IsSingleMonitorSwitchInput && SelectedInputOption is null)
         {
-            StatusMessage = "切り替え先の入力を選択してください。";
+            StatusMessage = LocalizationService.Current["HotkeyPromptNeedInput"];
             return;
         }
 
@@ -236,7 +263,7 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
 
             if (targetMap.Count == 0)
             {
-                StatusMessage = "少なくとも 1 台以上のモニターで切り替え先入力を指定してください。";
+                StatusMessage = LocalizationService.Current["HotkeyPromptNeedOneMonitor"];
                 return;
             }
         }
@@ -366,11 +393,11 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
         if (result.FailedBindings.Count > 0)
         {
             var failedKeys = string.Join(", ", result.FailedBindings.Select(b => b.KeyDisplayText));
-            StatusMessage = $"警告: {failedKeys} は他アプリまたは OS と競合しているため登録できませんでした。";
+            StatusMessage = LocalizationService.Current.Format("HotkeyConflictWarning", failedKeys);
         }
         else
         {
-            StatusMessage = $"{result.RegisteredCount} 件のグローバルショートカットが有効です。";
+            StatusMessage = LocalizationService.Current.Format("HotkeyActiveCount", result.RegisteredCount);
         }
     }
 
@@ -425,8 +452,13 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
         }
 
         var osdTarget = targets.FirstOrDefault(m => m.IsPrimary) ?? targets[0];
-        var label = targets.Count > 1 ? "全モニター" : osdTarget.FriendlyName;
-        _osdWindow.ShowLevel(label, "輝度", osdTarget.Brightness, SymbolRegular.BrightnessHigh24, osdTarget.Info.Bounds);
+        var label = targets.Count > 1 ? LocalizationService.Current["OsdAllMonitors"] : osdTarget.FriendlyName;
+        _osdWindow.ShowLevel(
+            label,
+            LocalizationService.Current["BrightnessLabel"],
+            osdTarget.Brightness,
+            SymbolRegular.BrightnessHigh24,
+            osdTarget.Info.Bounds);
     }
 
     private void AdjustContrast(IReadOnlyList<MonitorItemViewModel> targets, int direction, int stepPercent)
@@ -443,8 +475,13 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
         }
 
         var osdTarget = contrastTargets.FirstOrDefault(m => m.IsPrimary) ?? contrastTargets[0];
-        var label = contrastTargets.Count > 1 ? "全モニター" : osdTarget.FriendlyName;
-        _osdWindow.ShowLevel(label, "コントラスト", osdTarget.Contrast, SymbolRegular.DarkTheme24, osdTarget.Info.Bounds);
+        var label = contrastTargets.Count > 1 ? LocalizationService.Current["OsdAllMonitors"] : osdTarget.FriendlyName;
+        _osdWindow.ShowLevel(
+            label,
+            LocalizationService.Current["ContrastLabel"],
+            osdTarget.Contrast,
+            SymbolRegular.DarkTheme24,
+            osdTarget.Info.Bounds);
     }
 
     private async Task SwitchInputAsync(HotkeyBinding binding, IReadOnlyList<MonitorItemViewModel> targets)
@@ -475,7 +512,7 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
         if (switchedLabels.Count > 0)
         {
             var osdTarget = targets.FirstOrDefault(m => m.IsPrimary) ?? targets[0];
-            var monitorLabel = targets.Count > 1 ? "全モニター" : osdTarget.FriendlyName;
+            var monitorLabel = targets.Count > 1 ? LocalizationService.Current["OsdAllMonitors"] : osdTarget.FriendlyName;
             _osdWindow.ShowInputSwitch(monitorLabel, string.Join(" / ", switchedLabels), osdTarget.Info.Bounds);
         }
     }
@@ -510,8 +547,8 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
         if (lastSwitched is not null)
         {
             var osdTarget = targets.FirstOrDefault(m => m.IsPrimary) ?? targets[0];
-            var monitorLabel = targets.Count > 1 ? "全モニター" : osdTarget.FriendlyName;
-            var osdInputName = targets.Count > 1 ? "次の入力" : lastSwitched.EffectiveName;
+            var monitorLabel = targets.Count > 1 ? LocalizationService.Current["OsdAllMonitors"] : osdTarget.FriendlyName;
+            var osdInputName = targets.Count > 1 ? LocalizationService.Current["OsdNextInput"] : lastSwitched.EffectiveName;
             _osdWindow.ShowInputSwitch(monitorLabel, osdInputName, osdTarget.Info.Bounds);
         }
     }
@@ -520,7 +557,7 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
     {
         if (string.IsNullOrEmpty(monitorId))
         {
-            return "全モニター一括";
+            return LocalizationService.Current["HotkeyAllMonitors"];
         }
 
         var found = _availableMonitors.FirstOrDefault(m => m.Id == monitorId);
@@ -531,12 +568,12 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
     {
         return binding.Action switch
         {
-            HotkeyActionType.BrightnessUp => $"輝度 +{binding.StepPercent}%",
-            HotkeyActionType.BrightnessDown => $"輝度 -{binding.StepPercent}%",
-            HotkeyActionType.ContrastUp => $"コントラスト +{binding.StepPercent}%",
-            HotkeyActionType.ContrastDown => $"コントラスト -{binding.StepPercent}%",
+            HotkeyActionType.BrightnessUp => LocalizationService.Current.Format("ActionFormatBrightnessUp", binding.StepPercent),
+            HotkeyActionType.BrightnessDown => LocalizationService.Current.Format("ActionFormatBrightnessDown", binding.StepPercent),
+            HotkeyActionType.ContrastUp => LocalizationService.Current.Format("ActionFormatContrastUp", binding.StepPercent),
+            HotkeyActionType.ContrastDown => LocalizationService.Current.Format("ActionFormatContrastDown", binding.StepPercent),
             HotkeyActionType.SwitchInput => FormatSwitchInputAction(binding),
-            HotkeyActionType.CycleInput => "次の入力へ順番に切り替え",
+            HotkeyActionType.CycleInput => LocalizationService.Current["ActionCycleInput"],
             _ => binding.Action.ToString()
         };
     }
@@ -556,21 +593,23 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
                 var monitor = _availableMonitors.FirstOrDefault(m => m.Id == monitorId);
                 var inputItem = monitor?.InputSources.FirstOrDefault(s => s.Code == code.Value);
                 var inputName = inputItem?.EffectiveName ?? VcpCapabilitiesParser.GetInputSourceName(code.Value);
-                var monitorPrefix = monitor is not null ? $"モニター{monitor.Index}" : monitorId;
+                var monitorPrefix = monitor is not null
+                    ? LocalizationService.Current.Format("MonitorPrefixFormat", monitor.Index)
+                    : monitorId;
                 parts.Add($"{monitorPrefix}: {inputName}");
             }
 
-            return parts.Count > 0 ? string.Join(" / ", parts) : "入力切替";
+            return parts.Count > 0 ? string.Join(" / ", parts) : LocalizationService.Current["ActionInputSwitchFallback"];
         }
 
         if (binding.TargetInputCode is null)
         {
-            return "入力切替";
+            return LocalizationService.Current["ActionInputSwitchFallback"];
         }
 
         var singleMonitor = _availableMonitors.FirstOrDefault(m => m.Id == binding.TargetMonitorId);
         var singleItem = singleMonitor?.InputSources.FirstOrDefault(s => s.Code == binding.TargetInputCode.Value);
         var name = singleItem?.EffectiveName ?? VcpCapabilitiesParser.GetInputSourceName(binding.TargetInputCode.Value);
-        return $"入力切替 → {name}";
+        return LocalizationService.Current.Format("ActionFormatSwitchInput", name);
     }
 }

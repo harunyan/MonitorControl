@@ -9,10 +9,23 @@ namespace MonitorControl.ViewModels;
 /// <summary>
 /// 輝度送信時のスケール補正オプションを表します。
 /// </summary>
-/// <param name="Label">UI 表示名。</param>
-/// <param name="Multiplier">報告最大値に対する送信倍率（標準は 1.0）。</param>
-/// <param name="Step">スライダーの刻み幅（%）。</param>
-public sealed record BrightnessScaleOption(string Label, double Multiplier, double Step);
+public sealed partial class BrightnessScaleOption(string labelKey, double multiplier, double step) : ObservableObject
+{
+    /// <summary>ローカライズキー。</summary>
+    public string LabelKey { get; } = labelKey;
+
+    /// <summary>現在の言語に応じた UI 表示名。</summary>
+    public string Label => LocalizationService.Current[LabelKey];
+
+    /// <summary>報告最大値に対する送信倍率（標準は 1.0）。</summary>
+    public double Multiplier { get; } = multiplier;
+
+    /// <summary>スライダーの刻み幅（%）。</summary>
+    public double Step { get; } = step;
+
+    /// <summary>言語変更時に Label の再評価を通知します。</summary>
+    public void NotifyLabelChanged() => OnPropertyChanged(nameof(Label));
+}
 
 /// <summary>
 /// 個別モニターの表示および DDC/CI 操作を扱う ViewModel です。
@@ -70,9 +83,9 @@ public sealed partial class MonitorItemViewModel : ObservableObject
     /// </summary>
     public IReadOnlyList<BrightnessScaleOption> ScaleOptions { get; } =
     [
-        new("標準 (×1.0)", 1.0, 1.0),
-        new("半分に補正 (×0.5 / OSDが倍になる機種用)", 0.5, 2.0),
-        new("2倍に補正 (×2.0 / OSDが半分になる機種用)", 2.0, 0.5)
+        new("ScaleStandard", 1.0, 1.0),
+        new("ScaleHalf", 0.5, 2.0),
+        new("ScaleDouble", 2.0, 0.5)
     ];
 
     /// <summary>
@@ -117,11 +130,7 @@ public sealed partial class MonitorItemViewModel : ObservableObject
         }
 
         _contrast = info.Contrast?.Percentage ?? 0;
-        _statusText = info.IsDdcSupported
-            ? FormatStatusText(info.Brightness?.CurrentValue ?? 0, ReportedMaxBrightness)
-            : info.IsWmiBrightnessSupported
-                ? $"WMI 輝度対応（内蔵ディスプレイ: {info.Brightness?.CurrentValue ?? 0}%）"
-                : info.LastError ?? "DDC/CI 非対応";
+        _statusText = BuildDefaultStatusText();
 
         _currentInputCode = info.InputSource?.CurrentValue;
 
@@ -234,6 +243,35 @@ public sealed partial class MonitorItemViewModel : ObservableObject
     public double BrightnessLargeStep => SelectedScaleOption.Step * 5.0;
 
     /// <summary>
+    /// 表示言語切り替え時にこのモニターのローカライズ済み文言を更新します。
+    /// </summary>
+    public void RefreshLocalizedText()
+    {
+        foreach (var option in ScaleOptions)
+        {
+            option.NotifyLabelChanged();
+        }
+
+        StatusText = BuildDefaultStatusText();
+        RefreshInputSourceDisplay();
+    }
+
+    private string BuildDefaultStatusText()
+    {
+        if (Info.IsDdcSupported)
+        {
+            return FormatStatusText(Info.Brightness?.CurrentValue ?? 0, ReportedMaxBrightness);
+        }
+
+        if (Info.IsWmiBrightnessSupported)
+        {
+            return LocalizationService.Current.Format("WmiStatusFormat", Info.Brightness?.CurrentValue ?? 0);
+        }
+
+        return LocalizationService.Current["DdcNotSupported"];
+    }
+
+    /// <summary>
     /// 配置図キャンバス上の矩形座標を更新します。
     /// </summary>
     public void UpdateCanvasRect(CanvasRect rect)
@@ -273,7 +311,7 @@ public sealed partial class MonitorItemViewModel : ObservableObject
                 }
 
                 RefreshInputSourceDisplay();
-                StatusText = $"すでに {target.DisplayLabel} が選択されています（切替スキップ）";
+                StatusText = LocalizationService.Current.Format("InputAlreadyActive", target.DisplayLabel);
                 return;
             }
 
@@ -285,7 +323,7 @@ public sealed partial class MonitorItemViewModel : ObservableObject
 
             if (!success)
             {
-                StatusText = $"入力切替に失敗しました ({target.DisplayLabel})";
+                StatusText = LocalizationService.Current.Format("InputSwitchFailed", target.DisplayLabel);
                 return;
             }
 
@@ -296,11 +334,11 @@ public sealed partial class MonitorItemViewModel : ObservableObject
             }
 
             RefreshInputSourceDisplay();
-            StatusText = $"入力を {target.DisplayLabel} に切り替えました";
+            StatusText = LocalizationService.Current.Format("InputSwitched", target.DisplayLabel);
         }
         catch (Exception ex)
         {
-            StatusText = $"入力切替エラー: {ex.Message}";
+            StatusText = LocalizationService.Current.Format("InputSwitchError", ex.Message);
         }
     }
 
@@ -383,7 +421,9 @@ public sealed partial class MonitorItemViewModel : ObservableObject
         {
             if (_currentInputCode is null)
             {
-                CurrentInputSourceLabel = Info.IsDdcSupported ? "取得不可 (VCP 0x60 非応答)" : "DDC/CI 非対応";
+                CurrentInputSourceLabel = Info.IsDdcSupported
+                    ? LocalizationService.Current["InputUnavailable"]
+                    : LocalizationService.Current["DdcNotSupported"];
                 CurrentInputSourceShort = string.Empty;
                 SelectedInputSource = null;
                 return;
@@ -475,16 +515,16 @@ public sealed partial class MonitorItemViewModel : ObservableObject
             if (success && Info.Brightness is not null)
             {
                 Info.Brightness = Info.Brightness with { CurrentValue = level };
-                StatusText = $"WMI 輝度対応（内蔵ディスプレイ: {level}%）";
+                StatusText = LocalizationService.Current.Format("WmiStatusFormat", level);
             }
             else
             {
-                StatusText = "WMI 輝度設定に失敗しました";
+                StatusText = LocalizationService.Current["WmiSetFailed"];
             }
         }
         catch (Exception ex)
         {
-            StatusText = $"WMI エラー: {ex.Message}";
+            StatusText = LocalizationService.Current.Format("WmiError", ex.Message);
         }
     }
 
@@ -525,15 +565,15 @@ public sealed partial class MonitorItemViewModel : ObservableObject
             }
             else
             {
-                StatusText = "DDC/CI 設定に失敗しました";
+                StatusText = LocalizationService.Current["DdcSetFailed"];
             }
         }
         catch (Exception ex)
         {
-            StatusText = $"DDC/CI エラー: {ex.Message}";
+            StatusText = LocalizationService.Current.Format("DdcError", ex.Message);
         }
     }
 
     private static string FormatStatusText(uint currentRaw, uint reportedMax) =>
-        $"DDC/CI 対応（送信値: {currentRaw} / 報告最大値: {reportedMax}）";
+        LocalizationService.Current.Format("DdcStatusFormat", currentRaw, reportedMax);
 }

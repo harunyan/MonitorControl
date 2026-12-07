@@ -3,6 +3,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using MonitorControl.Models;
+using MonitorControl.Services;
 using Wpf.Ui.Controls;
 
 namespace MonitorControl;
@@ -58,7 +59,7 @@ public partial class OsdWindow : Window
     {
         MonitorNameText.Text = monitorName;
         ActionIcon.Symbol = SymbolRegular.PlugConnected24;
-        ActionLabelText.Text = "入力切替";
+        ActionLabelText.Text = LocalizationService.Current["OsdInputSwitch"];
         ValueText.Text = inputName;
         LevelProgressBar.Visibility = Visibility.Collapsed;
 

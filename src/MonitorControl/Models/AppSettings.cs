@@ -1,10 +1,30 @@
 namespace MonitorControl.Models;
 
 /// <summary>
+/// アプリケーションの表示言語設定を表します。
+/// </summary>
+public enum AppLanguage
+{
+    /// <summary>OS のシステム言語に従う。</summary>
+    System,
+
+    /// <summary>英語。</summary>
+    English,
+
+    /// <summary>日本語。</summary>
+    Japanese
+}
+
+/// <summary>
 /// アプリケーション全体の設定データを表します。
 /// </summary>
 public sealed class AppSettings
 {
+    /// <summary>
+    /// 表示言語設定（既定はシステム言語）。
+    /// </summary>
+    public AppLanguage Language { get; set; } = AppLanguage.System;
+
     /// <summary>
     /// メインウィンドウのサイズ・位置設定。
     /// </summary>

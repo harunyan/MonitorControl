@@ -3,9 +3,28 @@ using System.Diagnostics;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MonitorControl.Models;
 using MonitorControl.Services;
 
 namespace MonitorControl.ViewModels;
+
+/// <summary>
+/// 表示言語の選択肢を表します。
+/// </summary>
+public sealed partial class LanguageOption(AppLanguage language, string labelKey) : ObservableObject
+{
+    /// <summary>言語モード。</summary>
+    public AppLanguage Language { get; } = language;
+
+    /// <summary>ローカライズキー。</summary>
+    public string LabelKey { get; } = labelKey;
+
+    /// <summary>UI 表示ラベル。</summary>
+    public string Label => LocalizationService.Current[LabelKey];
+
+    /// <summary>言語変更時にラベルの再評価を通知します。</summary>
+    public void NotifyLabelChanged() => OnPropertyChanged(nameof(Label));
+}
 
 /// <summary>
 /// メインウィンドウの ViewModel です。
@@ -19,6 +38,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly IStartupService _startupService;
     private readonly IUpdateService _updateService;
     private bool _isInitializingAutoStart = true;
+    private bool _isInitializingLanguage = true;
     private DateTimeOffset _lastUpdateCheck = DateTimeOffset.MinValue;
     private bool _isCheckingUpdate;
 
@@ -35,7 +55,25 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// 現在のステータス説明を取得します。
     /// </summary>
     [ObservableProperty]
-    private string _statusMessage = "モニターを検出しています...";
+    private string _statusMessage = string.Empty;
+
+    /// <summary>
+    /// 配置図上で現在選択されているモニター。
+    /// </summary>
+    [ObservableProperty]
+    private MonitorItemViewModel? _selectedMonitor;
+
+    /// <summary>
+    /// 表示中のタブインデックス（0: モニター制御、1: ショートカット設定）。
+    /// </summary>
+    [ObservableProperty]
+    private int _selectedTabIndex;
+
+    /// <summary>
+    /// Windows サインイン時の自動起動が有効かどうか。
+    /// </summary>
+    [ObservableProperty]
+    private bool _isAutoStartEnabled;
 
     /// <summary>
     /// ディスプレイ情報の読み込み中かどうか。
@@ -44,28 +82,44 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private bool _isLoading = true;
 
     /// <summary>
-    /// 配置図上で現在選択されているモニター。
+    /// 利用可能な更新情報。
     /// </summary>
-    [ObservableProperty]
-    private MonitorItemViewModel? _selectedMonitor;
-
-    [ObservableProperty]
-    private int _selectedTabIndex;
-
-    [ObservableProperty]
-    private bool _isAutoStartEnabled;
-
     [ObservableProperty]
     private UpdateInfo? _availableUpdate;
 
+    /// <summary>
+    /// 更新通知バーを表示するかどうか。
+    /// </summary>
     [ObservableProperty]
     private bool _isUpdateAvailable;
 
+    /// <summary>
+    /// 更新ダウンロード・適用処理を実行中かどうか。
+    /// </summary>
     [ObservableProperty]
     private bool _isUpdating;
 
+    /// <summary>
+    /// 更新通知バーに表示するメッセージ。
+    /// </summary>
     [ObservableProperty]
     private string _updateMessage = string.Empty;
+
+    /// <summary>
+    /// 現在選択中の表示言語オプション。
+    /// </summary>
+    [ObservableProperty]
+    private LanguageOption _selectedLanguageOption;
+
+    /// <summary>
+    /// 選択可能な表示言語一覧。
+    /// </summary>
+    public IReadOnlyList<LanguageOption> LanguageOptions { get; } =
+    [
+        new(AppLanguage.System, "LangSystem"),
+        new(AppLanguage.English, "LangEnglish"),
+        new(AppLanguage.Japanese, "LangJapanese")
+    ];
 
     /// <summary>
     /// 更新適用のためアプリケーション終了を要求するイベントです。
@@ -107,11 +161,58 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _updateService = updateService;
         HotkeySettings = hotkeySettings;
 
+        _statusMessage = LocalizationService.Current["DetectingStatus"];
+        _selectedLanguageOption = LanguageOptions.FirstOrDefault(
+            l => l.Language == _settingsService.Current.Language) ?? LanguageOptions[0];
+        _isInitializingLanguage = false;
+
         _isAutoStartEnabled = _startupService.IsEnabled;
         _isInitializingAutoStart = false;
 
+        LocalizationService.Current.LanguageChanged += OnLanguageChanged;
         _monitorService.MonitorsChanged += OnMonitorsChanged;
         _ = RefreshMonitorsAsync();
+    }
+
+    partial void OnSelectedLanguageOptionChanged(LanguageOption value)
+    {
+        if (_isInitializingLanguage)
+        {
+            return;
+        }
+
+        _settingsService.Current.Language = value.Language;
+        _ = _settingsService.SaveAsync();
+        LocalizationService.Current.SetLanguage(value.Language);
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        foreach (var option in LanguageOptions)
+        {
+            option.NotifyLabelChanged();
+        }
+
+        foreach (var monitor in Monitors)
+        {
+            monitor.RefreshLocalizedText();
+        }
+
+        HotkeySettings.RefreshLocalizedText();
+
+        if (!IsLoading)
+        {
+            var controllableCount = Monitors.Count(m => m.IsBrightnessSupported);
+            StatusMessage = LocalizationService.Current.Format("DetectedSummary", Monitors.Count, controllableCount);
+        }
+
+        if (AvailableUpdate is not null && !IsUpdating)
+        {
+            UpdateMessage = LocalizationService.Current.Format(
+                "UpdateAvailableMessage",
+                AvailableUpdate.TagName.TrimStart('v', 'V'),
+                AppVersion);
+        }
     }
 
     partial void OnIsAutoStartEnabledChanged(bool value)
@@ -124,13 +225,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
         try
         {
             _startupService.SetEnabled(value);
-            StatusMessage = value
-                ? "Windows サインイン時の自動起動（トレイ常駐）を有効にしました。"
-                : "Windows サインイン時の自動起動を無効にしました。";
+            StatusMessage = LocalizationService.Current[value ? "AutoStartEnabled" : "AutoStartDisabled"];
         }
         catch (Exception ex)
         {
-            StatusMessage = $"自動起動設定の変更に失敗しました: {ex.Message}";
+            StatusMessage = LocalizationService.Current.Format("AutoStartError", ex.Message);
             _isInitializingAutoStart = true;
             IsAutoStartEnabled = !value;
             _isInitializingAutoStart = false;
@@ -160,7 +259,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
             if (update is not null)
             {
                 AvailableUpdate = update;
-                UpdateMessage = $"新バージョン v{update.TagName.TrimStart('v', 'V')} が GitHub に公開されています（現在: {AppVersion}）。";
+                UpdateMessage = LocalizationService.Current.Format(
+                    "UpdateAvailableMessage",
+                    update.TagName.TrimStart('v', 'V'),
+                    AppVersion);
                 IsUpdateAvailable = true;
             }
         }
@@ -192,7 +294,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         catch (Exception ex)
         {
             IsUpdating = false;
-            UpdateMessage = $"更新に失敗しました: {ex.Message}";
+            UpdateMessage = LocalizationService.Current.Format("UpdateFailed", ex.Message);
         }
     }
 
@@ -348,7 +450,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public async Task RefreshMonitorsAsync()
     {
         IsLoading = true;
-        StatusMessage = "モニター構成と DDC/CI 状態を取得しています...";
+        StatusMessage = LocalizationService.Current["FetchingStatus"];
         var previousSelectedId = SelectedMonitor?.Id;
 
         try
@@ -400,11 +502,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
             NotifyOrderCommandsCanExecute();
 
             var controllableCount = detected.Count(m => m.IsDdcSupported || m.IsWmiBrightnessSupported);
-            StatusMessage = $"{detected.Count} 台のモニターを検出しました（輝度制御対応: {controllableCount} 台）。配置図または並び順バーから選択・制御できます。";
+            StatusMessage = LocalizationService.Current.Format("DetectedSummary", detected.Count, controllableCount);
         }
         catch (Exception ex)
         {
-            StatusMessage = $"モニター検出中にエラーが発生しました: {ex.Message}";
+            StatusMessage = LocalizationService.Current.Format("DetectionError", ex.Message);
         }
         finally
         {
