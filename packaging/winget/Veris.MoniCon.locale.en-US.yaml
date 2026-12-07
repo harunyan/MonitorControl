@@ -9,6 +9,7 @@ PublisherSupportUrl: https://github.com/harunyan/MonitorControl/issues
 PackageName: MoniCon
 PackageUrl: https://github.com/harunyan/MonitorControl
 License: MIT
+LicenseUrl: https://github.com/harunyan/MonitorControl/blob/master/LICENSE
 ShortDescription: Control external and built-in display brightness, contrast, and input sources on Windows via DDC/CI and WMI.
 Tags:
   - monitor
