@@ -11,7 +11,7 @@ $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 
 if ([string]::IsNullOrWhiteSpace($Version)) {
-    [xml]$props = Get-Content (Join-Path $repoRoot "Directory.Build.props")
+    [xml]$props = Get-Content (Join-Path $repoRoot "Directory.Build.props") -Encoding UTF8
     $Version = $props.Project.PropertyGroup.VersionPrefix | Where-Object { $_ } | Select-Object -First 1
 }
 
@@ -28,13 +28,14 @@ else {
     $sha256 = (Get-FileHash -Path $ZipPath -Algorithm SHA256).Hash.ToUpperInvariant()
 }
 
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $wingetDir = Join-Path $repoRoot "packaging\winget"
 Get-ChildItem $wingetDir -Filter "*.yaml" | ForEach-Object {
-    $content = Get-Content $_.FullName -Raw
+    $content = [System.IO.File]::ReadAllText($_.FullName, $utf8NoBom)
     $content = $content -replace "PackageVersion:\s*.*", "PackageVersion: $Version"
     $content = $content -replace "InstallerUrl:\s*.*", "InstallerUrl: $url"
     $content = $content -replace "InstallerSha256:\s*.*", "InstallerSha256: $sha256"
-    Set-Content -Path $_.FullName -Value $content -NoNewline -Encoding UTF8
+    [System.IO.File]::WriteAllText($_.FullName, $content, $utf8NoBom)
 }
 
-Write-Host "Updated WinGet manifests for Veris.MoniCon v$Version (SHA256: $sha256)"
+Write-Host "Updated WinGet manifests for veris.monicon v$Version (SHA256: $sha256)"

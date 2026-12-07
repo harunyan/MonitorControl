@@ -6,9 +6,9 @@
 
 ---
 
-## 2. WinGet 配布手順（`Veris.MoniCon`）
+## 2. WinGet 配布手順（`veris.monicon`）
 
-WinGet マニフェストのひな形は [packaging/winget/](file:///D:/source/git/MonitorControl/packaging/winget/Veris.MoniCon.yaml) に用意しています。
+WinGet マニフェストのひな形は [packaging/winget/](file:///D:/source/git/MonitorControl/packaging/winget/veris.monicon.yaml) に用意しています。
 
 1. **マニフェストのハッシュ・バージョン更新**
    GitHub Release 公開後、PowerShell で以下を実行すると `Directory.Build.props` のバージョンに合わせて `InstallerUrl` と `InstallerSha256` が自動更新されます。
@@ -20,7 +20,7 @@ WinGet マニフェストのひな形は [packaging/winget/](file:///D:/source/g
    winget validate --manifest .\packaging\winget
    ```
 3. **`winget-pkgs` への提出**
-   - [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) をフォークし、`manifests/v/Veris/MoniCon/<バージョン>/` へ `packaging/winget/*.yaml` をコピーしてプルリクエストを作成します（または `wingetcreate submit` を利用）。
+   - [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) をフォークし、`manifests/v/veris/monicon/<バージョン>/` へ `packaging/winget/*.yaml` をコピーしてプルリクエストを作成します（または `wingetcreate submit` を利用）。
 
 ---
 
