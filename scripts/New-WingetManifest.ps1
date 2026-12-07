@@ -38,4 +38,4 @@ Get-ChildItem $wingetDir -Filter "*.yaml" | ForEach-Object {
     [System.IO.File]::WriteAllText($_.FullName, $content, $utf8NoBom)
 }
 
-Write-Host "Updated WinGet manifests for veris.monicon v$Version (SHA256: $sha256)"
+Write-Host "Updated WinGet manifests for Veris.MoniCon v$Version (SHA256: $sha256)"

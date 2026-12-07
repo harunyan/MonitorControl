@@ -3,7 +3,7 @@
 Windows 10 / 11 環境において、**DDC/CI（Display Data Channel Command Interface）** を利用して複数の外部モニターの輝度・コントラスト・入力ソースを一元制御するためのデスクトップアプリケーションです。
 
 > [!NOTE]
-> 本プロジェクトは現在開発中です（現在のベースバージョン: `0.5.0`）。詳細な仕様と今後の開発計画は [機能仕様書](docs/FEATURES.md) および [実装ロードマップ](docs/ROADMAP.md) をご覧ください。
+> 本プロジェクトは現在開発中です（現在のベースバージョン: `0.6.0`）。詳細な仕様と今後の開発計画は [機能仕様書](docs/FEATURES.md) および [実装ロードマップ](docs/ROADMAP.md) をご覧ください。
 
 ---
 
@@ -35,8 +35,7 @@ Windows 10 / 11 環境において、**DDC/CI（Display Data Channel Command Int
 
 ## 今後の予定（ロードマップ抜粋）
 
-- タスクトレイ常駐とクイック操作ポップアップ
-- グローバルキーボードショートカット登録と操作時 OSD 表示
+- WinGet (`winget-pkgs`) でのパッケージ配布対応
 - MSIX パッケージング（Microsoft Store / WinGet 両チャネルでの配布対応）
 
 詳細は [docs/ROADMAP.md](docs/ROADMAP.md) を参照してください。
@@ -69,6 +68,9 @@ Windows 10 / 11 環境において、**DDC/CI（Display Data Channel Command Int
 # 依存パッケージの復元とビルド
 dotnet build MonitorControl.slnx
 
+# 単体テストの実行
+dotnet test tests/MonitorControl.Tests/MonitorControl.Tests.csproj
+
 # アプリケーションの起動
 dotnet run --project src/MonitorControl/MonitorControl.csproj
 ```
@@ -81,14 +83,24 @@ dotnet run --project src/MonitorControl/MonitorControl.csproj
 MonitorControl/
 ├── Directory.Build.props       # バージョン番号・静的解析設定の一元管理
 ├── global.json                 # .NET 10 SDK バージョン固定
+├── LICENSE                     # MIT ライセンス
 ├── MonitorControl.slnx         # ソリューションファイル
 ├── docs/
 │   ├── FEATURES.md             # 機能仕様書
 │   └── ROADMAP.md              # 時系列実装ロードマップ
-└── src/
-    └── MonitorControl/         # WPF アプリケーション本体
+├── packaging/
+│   └── winget/                 # WinGet 配布用マニフェスト
+├── scripts/                    # リリース・マニフェスト更新スクリプト
+├── src/
+│   └── MonitorControl/         # WPF アプリケーション本体
+└── tests/
+    └── MonitorControl.Tests/   # xUnit 単体テストプロジェクト
 ```
 
 ## バージョン管理
 
 アプリのバージョン番号は [Directory.Build.props](Directory.Build.props) 内の `<VersionPrefix>` にて一元管理しています。
+
+## ライセンス
+
+本プロジェクトは [MIT License](LICENSE) のもとで公開されています。
