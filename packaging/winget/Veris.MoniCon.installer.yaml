@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
 
 PackageIdentifier: Veris.MoniCon
-PackageVersion: 0.5.0
+PackageVersion: 0.6.0
 InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
@@ -10,7 +10,7 @@ NestedInstallerFiles:
 UpgradeBehavior: install
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/harunyan/MonitorControl/releases/download/0.5.0/MonitorControl-0.5.0-win-x64.zip
-    InstallerSha256: 5C792768EEAF6937CCD7339CC9FECFFF953DD844FA7F3FC35B9A378FA8E70323
+    InstallerUrl: https://github.com/harunyan/MonitorControl/releases/download/0.6.0/MonitorControl-0.6.0-win-x64.zip
+    InstallerSha256: 8759B89F0504A42A5EB14110C59C31738A8EC40E70CE8B3B60D8047484DD882E
 ManifestType: installer
 ManifestVersion: 1.9.0
