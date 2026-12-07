@@ -47,9 +47,11 @@
 
                 <StackPanel Grid.Column="0">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <ui:TextBlock Text="MonitorControl"
-                                      FontTypography="Title"
-                                      Margin="0,0,12,0" />
+                        <!-- Moni と Con をオレンジ・ゴールドで強調表示（通称 MoniCon） -->
+                        <ui:TextBlock FontTypography="Title"
+                                      Margin="0,0,12,0">
+                            <Run Text="Moni" Foreground="#E86F2C" FontWeight="Bold" /><Run Text="tor" /><Run Text="Con" Foreground="#E86F2C" FontWeight="Bold" /><Run Text="trol" />
+                        </ui:TextBlock>
                         <ui:Badge Appearance="Info"
                                   Content="{Binding AppVersion}"
                                   VerticalAlignment="Center"

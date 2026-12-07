@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+
+PackageIdentifier: Veris.MoniCon
+PackageVersion: 0.4.0
+PackageLocale: en-US
+Publisher: Veris
+PublisherUrl: https://github.com/harunyan
+PublisherSupportUrl: https://github.com/harunyan/MonitorControl/issues
+PackageName: MonitorControl
+PackageUrl: https://github.com/harunyan/MonitorControl
+License: MIT
+ShortDescription: Control external and built-in display brightness, contrast, and input sources on Windows via DDC/CI and WMI.
+Tags:
+  - ddc-ci
+  - display
+  - monitor
+  - brightness
+  - input-switch
+  - tray
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0
