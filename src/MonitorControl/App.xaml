@@ -9,6 +9,8 @@
                 <ui:ThemesDictionary Theme="Dark" />
                 <ui:ControlsDictionary />
             </ResourceDictionary.MergedDictionaries>
+            <!-- ライト/ダーク両方で高いコントラストを保つ補助テキスト用ブラシ -->
+            <SolidColorBrush x:Key="AppSecondaryTextBrush" Color="#3D3D3D" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

@@ -17,7 +17,8 @@
         Background="Transparent"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
-        Topmost="True">
+        Topmost="True"
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}">
 
     <Border Margin="8"
             CornerRadius="12"
@@ -108,7 +109,7 @@
 
                                         <ui:TextBlock Grid.Column="2"
                                                       Text="{Binding Brightness, StringFormat={}{0:0.#}%}"
-                                                      Appearance="Secondary"
+                                                      Foreground="{DynamicResource AppSecondaryTextBrush}"
                                                       Margin="8,0,0,0"
                                                       VerticalAlignment="Center" />
                                     </Grid>
@@ -144,7 +145,7 @@
 
                                         <ui:TextBlock Grid.Column="0"
                                                       Text="{Binding [TrayInputLabel], Source={x:Static svc:LocalizationService.Current}}"
-                                                      Appearance="Secondary"
+                                                      Foreground="{DynamicResource AppSecondaryTextBrush}"
                                                       VerticalAlignment="Center"
                                                       Margin="0,0,8,0" />
 

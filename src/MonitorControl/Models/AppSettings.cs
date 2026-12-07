@@ -16,6 +16,21 @@ public enum AppLanguage
 }
 
 /// <summary>
+/// アプリケーションの表示テーマ設定を表します。
+/// </summary>
+public enum AppThemeMode
+{
+    /// <summary>OS のシステム設定に従う。</summary>
+    System,
+
+    /// <summary>ライトテーマ。</summary>
+    Light,
+
+    /// <summary>ダークテーマ。</summary>
+    Dark
+}
+
+/// <summary>
 /// アプリケーション全体の設定データを表します。
 /// </summary>
 public sealed class AppSettings
@@ -24,6 +39,11 @@ public sealed class AppSettings
     /// 表示言語設定（既定はシステム言語）。
     /// </summary>
     public AppLanguage Language { get; set; } = AppLanguage.System;
+
+    /// <summary>
+    /// 表示テーマ設定（既定はシステム設定）。
+    /// </summary>
+    public AppThemeMode Theme { get; set; } = AppThemeMode.System;
 
     /// <summary>
     /// メインウィンドウのサイズ・位置設定。

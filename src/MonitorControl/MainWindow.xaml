@@ -9,9 +9,9 @@
                  mc:Ignorable="d"
                  d:DataContext="{d:DesignInstance Type=vm:MainWindowViewModel, IsDesignTimeCreatable=False}"
                  Title="{Binding ApplicationTitle}"
-                 Width="980"
+                 Width="1020"
                  Height="820"
-                 MinWidth="760"
+                 MinWidth="840"
                  MinHeight="660"
                  WindowStartupLocation="CenterScreen"
                  ExtendsContentIntoTitleBar="True"
@@ -68,8 +68,18 @@
                                          IsChecked="{Binding IsAutoStartEnabled, Mode=TwoWay}"
                                          VerticalAlignment="Center"
                                          Margin="0,0,16,0" />
+                        <ui:TextBlock Text="{Binding [ThemeLabel], Source={x:Static svc:LocalizationService.Current}}"
+                                      Foreground="{DynamicResource AppSecondaryTextBrush}"
+                                      VerticalAlignment="Center"
+                                      Margin="0,0,6,0" />
+                        <ComboBox ItemsSource="{Binding ThemeOptions}"
+                                  SelectedItem="{Binding SelectedThemeOption, Mode=TwoWay}"
+                                  DisplayMemberPath="Label"
+                                  MinWidth="96"
+                                  Margin="0,0,12,0"
+                                  VerticalAlignment="Center" />
                         <ui:TextBlock Text="{Binding [LanguageLabel], Source={x:Static svc:LocalizationService.Current}}"
-                                      Appearance="Secondary"
+                                      Foreground="{DynamicResource AppSecondaryTextBrush}"
                                       VerticalAlignment="Center"
                                       Margin="0,0,6,0" />
                         <ComboBox ItemsSource="{Binding LanguageOptions}"
@@ -90,7 +100,7 @@
 
                     <ui:TextBlock Grid.Column="0"
                                   Text="{Binding StatusMessage}"
-                                  Appearance="Secondary"
+                                  Foreground="{DynamicResource AppSecondaryTextBrush}"
                                   TextTrimming="CharacterEllipsis"
                                   VerticalAlignment="Center"
                                   Margin="0,0,12,0" />
@@ -308,7 +318,7 @@
 
                                                         <ui:TextBlock Text="{Binding Brightness, StringFormat='☀ {0:0.#}%'}"
                                                                       FontSize="12"
-                                                                      Appearance="Secondary"
+                                                                      Foreground="{DynamicResource AppSecondaryTextBrush}"
                                                                       HorizontalAlignment="Right"
                                                                       VerticalAlignment="Center" />
                                                     </Grid>
@@ -334,10 +344,10 @@
                                                                 HorizontalAlignment="Center">
                                                         <ui:TextBlock Text="{Binding ResolutionText}"
                                                                       FontSize="11"
-                                                                      Appearance="Secondary" />
+                                                                      Foreground="{DynamicResource AppSecondaryTextBrush}" />
                                                         <ui:TextBlock Text="{Binding CurrentInputSourceShort, StringFormat=' | {0}'}"
                                                                       FontSize="11"
-                                                                      Appearance="Secondary">
+                                                                      Foreground="{DynamicResource AppSecondaryTextBrush}">
                                                             <ui:TextBlock.Style>
                                                                 <Style TargetType="ui:TextBlock">
                                                                     <Setter Property="Visibility" Value="Visible" />
@@ -395,7 +405,7 @@
                                              Height="44"
                                              Margin="0,0,0,12" />
                             <ui:TextBlock Text="{Binding [LoadingMonitors], Source={x:Static svc:LocalizationService.Current}}"
-                                          Appearance="Secondary"
+                                          Foreground="{DynamicResource AppSecondaryTextBrush}"
                                           HorizontalAlignment="Center" />
                         </StackPanel>
                     </Border>
@@ -424,7 +434,7 @@
 
                 <ui:TextBlock Grid.Column="0"
                               Text="{Binding [OrderLabel], Source={x:Static svc:LocalizationService.Current}}"
-                              Appearance="Secondary"
+                              Foreground="{DynamicResource AppSecondaryTextBrush}"
                               VerticalAlignment="Center"
                               Margin="0,0,10,0" />
 
@@ -525,7 +535,7 @@
                                 </ui:Badge>
                             </StackPanel>
                             <ui:TextBlock Text="{Binding GeometrySummary}"
-                                          Appearance="Secondary"
+                                          Foreground="{DynamicResource AppSecondaryTextBrush}"
                                           Margin="0,4,0,0" />
                         </StackPanel>
 
@@ -533,14 +543,14 @@
                                     HorizontalAlignment="Right"
                                     VerticalAlignment="Center">
                             <ui:TextBlock Text="{Binding StatusText}"
-                                          Appearance="Secondary"
+                                          Foreground="{DynamicResource AppSecondaryTextBrush}"
                                           HorizontalAlignment="Right" />
                             <StackPanel Orientation="Horizontal"
                                         HorizontalAlignment="Right"
                                         Margin="0,6,0,0"
                                         IsEnabled="{Binding IsDdcSupported}">
                                 <ui:TextBlock Text="{Binding [ScaleCorrectionLabel], Source={x:Static svc:LocalizationService.Current}}"
-                                              Appearance="Secondary"
+                                              Foreground="{DynamicResource AppSecondaryTextBrush}"
                                               VerticalAlignment="Center"
                                               Margin="0,0,8,0" />
                                 <ComboBox ItemsSource="{Binding ScaleOptions}"
@@ -630,7 +640,7 @@
 
                         <ui:TextBlock Grid.Column="2"
                                       Text="{Binding [InputHint], Source={x:Static svc:LocalizationService.Current}}"
-                                      Appearance="Secondary"
+                                      Foreground="{DynamicResource AppSecondaryTextBrush}"
                                       FontSize="12"
                                       VerticalAlignment="Center" />
                     </Grid>
@@ -688,12 +698,12 @@
                                                     Padding="4,4">
                                                 <ui:TextBlock Text="⋮⋮"
                                                               FontWeight="Bold"
-                                                              Appearance="Secondary" />
+                                                              Foreground="{DynamicResource AppSecondaryTextBrush}" />
                                             </Border>
 
                                             <ui:TextBlock Grid.Column="1"
                                                           Text="{Binding CodeHex}"
-                                                          Appearance="Secondary"
+                                                          Foreground="{DynamicResource AppSecondaryTextBrush}"
                                                           VerticalAlignment="Center" />
 
                                             <TextBox Grid.Column="2"
@@ -778,7 +788,7 @@
                             <!-- キー入力キャプチャ -->
                             <StackPanel Grid.Column="0" Margin="0,0,10,0">
                                 <ui:TextBlock Text="{Binding [HotkeyKeyLabel], Source={x:Static svc:LocalizationService.Current}}"
-                                              Appearance="Secondary"
+                                              Foreground="{DynamicResource AppSecondaryTextBrush}"
                                               FontSize="12"
                                               Margin="0,0,0,4" />
                                 <Grid>
@@ -803,7 +813,7 @@
                             <!-- 対象モニター選択 -->
                             <StackPanel Grid.Column="1" Margin="0,0,10,0">
                                 <ui:TextBlock Text="{Binding [HotkeyTargetLabel], Source={x:Static svc:LocalizationService.Current}}"
-                                              Appearance="Secondary"
+                                              Foreground="{DynamicResource AppSecondaryTextBrush}"
                                               FontSize="12"
                                               Margin="0,0,0,4" />
                                 <ComboBox ItemsSource="{Binding TargetOptions}"
@@ -814,7 +824,7 @@
                             <!-- アクション選択 -->
                             <StackPanel Grid.Column="2" Margin="0,0,10,0">
                                 <ui:TextBlock Text="{Binding [HotkeyActionLabel], Source={x:Static svc:LocalizationService.Current}}"
-                                              Appearance="Secondary"
+                                              Foreground="{DynamicResource AppSecondaryTextBrush}"
                                               FontSize="12"
                                               Margin="0,0,0,4" />
                                 <ComboBox ItemsSource="{Binding ActionOptions}"
@@ -836,7 +846,7 @@
                                         </Style>
                                     </StackPanel.Style>
                                     <ui:TextBlock Text="{Binding [HotkeyStepLabel], Source={x:Static svc:LocalizationService.Current}}"
-                                                  Appearance="Secondary"
+                                                  Foreground="{DynamicResource AppSecondaryTextBrush}"
                                                   FontSize="12"
                                                   Margin="0,0,0,4" />
                                     <ComboBox ItemsSource="{Binding StepOptions}"
@@ -855,7 +865,7 @@
                                         </Style>
                                     </StackPanel.Style>
                                     <ui:TextBlock Text="{Binding [HotkeyTargetInputLabel], Source={x:Static svc:LocalizationService.Current}}"
-                                                  Appearance="Secondary"
+                                                  Foreground="{DynamicResource AppSecondaryTextBrush}"
                                                   FontSize="12"
                                                   Margin="0,0,0,4" />
                                     <ComboBox ItemsSource="{Binding AvailableInputOptions}"
@@ -878,7 +888,7 @@
                                 </Style>
                             </StackPanel.Style>
                             <ui:TextBlock Text="{Binding [HotkeyPerMonitorInputsLabel], Source={x:Static svc:LocalizationService.Current}}"
-                                          Appearance="Secondary"
+                                          Foreground="{DynamicResource AppSecondaryTextBrush}"
                                           FontSize="12"
                                           Margin="0,0,0,6" />
                             <ItemsControl ItemsSource="{Binding MonitorInputMappings}">
@@ -911,7 +921,7 @@
                             </Grid.ColumnDefinitions>
                             <ui:TextBlock Grid.Column="0"
                                           Text="{Binding StatusMessage}"
-                                          Appearance="Secondary"
+                                          Foreground="{DynamicResource AppSecondaryTextBrush}"
                                           VerticalAlignment="Center" />
                             <ui:Button Grid.Column="1"
                                        Appearance="Primary"
@@ -984,7 +994,7 @@
 
                                                 <ui:TextBlock Grid.Column="3"
                                                               Text="{Binding ActionDisplayText}"
-                                                              Appearance="Secondary"
+                                                              Foreground="{DynamicResource AppSecondaryTextBrush}"
                                                               TextTrimming="CharacterEllipsis"
                                                               VerticalAlignment="Center"
                                                               Margin="8,0" />

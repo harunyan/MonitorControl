@@ -27,6 +27,24 @@ public sealed partial class LanguageOption(AppLanguage language, string labelKey
 }
 
 /// <summary>
+/// 表示テーマの選択肢を表します。
+/// </summary>
+public sealed partial class ThemeOption(AppThemeMode mode, string labelKey) : ObservableObject
+{
+    /// <summary>テーマモード。</summary>
+    public AppThemeMode Mode { get; } = mode;
+
+    /// <summary>ローカライズキー。</summary>
+    public string LabelKey { get; } = labelKey;
+
+    /// <summary>UI 表示ラベル。</summary>
+    public string Label => LocalizationService.Current[LabelKey];
+
+    /// <summary>言語変更時にラベルの再評価を通知します。</summary>
+    public void NotifyLabelChanged() => OnPropertyChanged(nameof(Label));
+}
+
+/// <summary>
 /// メインウィンドウの ViewModel です。
 /// </summary>
 public sealed partial class MainWindowViewModel : ObservableObject
@@ -35,10 +53,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly IDdcCiService _ddcCiService;
     private readonly IWmiBrightnessService _wmiBrightnessService;
     private readonly ISettingsService _settingsService;
+    private readonly IThemeService _themeService;
     private readonly IStartupService _startupService;
     private readonly IUpdateService _updateService;
     private bool _isInitializingAutoStart = true;
     private bool _isInitializingLanguage = true;
+    private bool _isInitializingTheme = true;
     private DateTimeOffset _lastUpdateCheck = DateTimeOffset.MinValue;
     private bool _isCheckingUpdate;
 
@@ -111,6 +131,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     private LanguageOption _selectedLanguageOption;
 
+    [ObservableProperty]
+    private ThemeOption _selectedThemeOption;
+
     /// <summary>
     /// 選択可能な表示言語一覧。
     /// </summary>
@@ -119,6 +142,16 @@ public sealed partial class MainWindowViewModel : ObservableObject
         new(AppLanguage.System, "LangSystem"),
         new(AppLanguage.English, "LangEnglish"),
         new(AppLanguage.Japanese, "LangJapanese")
+    ];
+
+    /// <summary>
+    /// 選択可能な表示テーマ一覧。
+    /// </summary>
+    public IReadOnlyList<ThemeOption> ThemeOptions { get; } =
+    [
+        new(AppThemeMode.System, "ThemeSystem"),
+        new(AppThemeMode.Light, "ThemeLight"),
+        new(AppThemeMode.Dark, "ThemeDark")
     ];
 
     /// <summary>
@@ -149,6 +182,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IDdcCiService ddcCiService,
         IWmiBrightnessService wmiBrightnessService,
         ISettingsService settingsService,
+        IThemeService themeService,
         IStartupService startupService,
         IUpdateService updateService,
         HotkeySettingsViewModel hotkeySettings)
@@ -157,6 +191,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _ddcCiService = ddcCiService;
         _wmiBrightnessService = wmiBrightnessService;
         _settingsService = settingsService;
+        _themeService = themeService;
         _startupService = startupService;
         _updateService = updateService;
         HotkeySettings = hotkeySettings;
@@ -165,6 +200,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _selectedLanguageOption = LanguageOptions.FirstOrDefault(
             l => l.Language == _settingsService.Current.Language) ?? LanguageOptions[0];
         _isInitializingLanguage = false;
+
+        _selectedThemeOption = ThemeOptions.FirstOrDefault(
+            t => t.Mode == _settingsService.Current.Theme) ?? ThemeOptions[0];
+        _isInitializingTheme = false;
 
         _isAutoStartEnabled = _startupService.IsEnabled;
         _isInitializingAutoStart = false;
@@ -186,9 +225,26 @@ public sealed partial class MainWindowViewModel : ObservableObject
         LocalizationService.Current.SetLanguage(value.Language);
     }
 
+    partial void OnSelectedThemeOptionChanged(ThemeOption value)
+    {
+        if (_isInitializingTheme)
+        {
+            return;
+        }
+
+        _settingsService.Current.Theme = value.Mode;
+        _ = _settingsService.SaveAsync();
+        _themeService.ApplyTheme(value.Mode);
+    }
+
     private void OnLanguageChanged(object? sender, EventArgs e)
     {
         foreach (var option in LanguageOptions)
+        {
+            option.NotifyLabelChanged();
+        }
+
+        foreach (var option in ThemeOptions)
         {
             option.NotifyLabelChanged();
         }

@@ -13,7 +13,8 @@
         ShowActivated="False"
         Focusable="False"
         IsHitTestVisible="False"
-        Topmost="True">
+        Topmost="True"
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}">
 
     <Border Margin="8"
             CornerRadius="12"
@@ -39,7 +40,7 @@
             <ui:TextBlock x:Name="MonitorNameText"
                           Grid.Row="0"
                           FontSize="12"
-                          Appearance="Secondary"
+                          Foreground="{DynamicResource AppSecondaryTextBrush}"
                           TextTrimming="CharacterEllipsis"
                           Margin="0,0,0,6" />
 

@@ -40,8 +40,9 @@ public partial class TrayPopupWindow : Window
     /// </summary>
     public void ShowAtTrayCorner()
     {
-        // レイアウトサイズを確定させるため一度測定・表示前に位置を計算
+        // レイアウトサイズと最新テーマリソースを確定させて表示前に位置を計算
         Show();
+        InvalidateVisual();
         UpdateLayout();
 
         var workArea = SystemParameters.WorkArea;

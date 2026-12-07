@@ -36,6 +36,7 @@ public partial class App : Application
     private static void ConfigureServices(IServiceCollection services)
     {
         services.AddSingleton<ISettingsService, JsonSettingsService>();
+        services.AddSingleton<IThemeService, ThemeService>();
         services.AddSingleton<IStartupService, RegistryStartupService>();
         services.AddSingleton<IUpdateService, GitHubUpdateService>();
         services.AddSingleton<IDdcCiService, DdcCiService>();
@@ -69,17 +70,18 @@ public partial class App : Application
         ConfigureServices(services);
         _serviceProvider = services.BuildServiceProvider();
 
-        // 保存された言語設定を起動直後に適用する
+        // 保存された言語設定およびテーマ設定を起動直後に適用する
         var settingsService = _serviceProvider.GetRequiredService<ISettingsService>();
         LocalizationService.Current.SetLanguage(settingsService.Current.Language);
 
-        // 起動直後から OS のライト / ダークテーマに合わせて全ブラシを適用する
-        ApplicationThemeManager.ApplySystemTheme();
+        var themeService = _serviceProvider.GetRequiredService<IThemeService>();
+        themeService.ApplyTheme(settingsService.Current.Theme);
 
         var viewModel = _serviceProvider.GetRequiredService<MainWindowViewModel>();
         viewModel.ExitForUpdateRequested += (_, _) => ExitApplication();
 
         var mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
+        themeService.AttachWindow(mainWindow);
         MainWindow = mainWindow;
 
         _trayPopupWindow = new TrayPopupWindow(viewModel, ShowMainWindow);
@@ -107,6 +109,30 @@ public partial class App : Application
 
         var exitItem = new MenuItem { Header = LocalizationService.Current["TrayMenuExit"] };
         exitItem.Click += (_, _) => ExitApplication();
+
+        menu.Opened += (_, _) =>
+        {
+            var isDark = ApplicationThemeManager.GetAppTheme() == ApplicationTheme.Dark;
+            var bg = new System.Windows.Media.SolidColorBrush(
+                isDark
+                    ? System.Windows.Media.Color.FromRgb(44, 44, 44)
+                    : System.Windows.Media.Color.FromRgb(255, 255, 255));
+            var fg = new System.Windows.Media.SolidColorBrush(
+                isDark
+                    ? System.Windows.Media.Color.FromRgb(245, 245, 245)
+                    : System.Windows.Media.Color.FromRgb(17, 17, 17));
+            var border = new System.Windows.Media.SolidColorBrush(
+                isDark
+                    ? System.Windows.Media.Color.FromRgb(68, 68, 68)
+                    : System.Windows.Media.Color.FromRgb(184, 184, 184));
+
+            menu.Background = bg;
+            menu.Foreground = fg;
+            menu.BorderBrush = border;
+            openItem.Foreground = fg;
+            refreshItem.Foreground = fg;
+            exitItem.Foreground = fg;
+        };
 
         LocalizationService.Current.LanguageChanged += (_, _) =>
         {
