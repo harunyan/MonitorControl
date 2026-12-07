@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MonitorControl.Models;
@@ -56,6 +55,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly IThemeService _themeService;
     private readonly IStartupService _startupService;
     private readonly IUpdateService _updateService;
+    private readonly IDispatcherService _dispatcherService;
     private bool _isInitializingAutoStart = true;
     private bool _isInitializingLanguage = true;
     private bool _isInitializingTheme = true;
@@ -185,6 +185,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IThemeService themeService,
         IStartupService startupService,
         IUpdateService updateService,
+        IDispatcherService dispatcherService,
         HotkeySettingsViewModel hotkeySettings)
     {
         _monitorService = monitorService;
@@ -194,6 +195,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _themeService = themeService;
         _startupService = startupService;
         _updateService = updateService;
+        _dispatcherService = dispatcherService;
         HotkeySettings = hotkeySettings;
 
         _statusMessage = LocalizationService.Current["DetectingStatus"];
@@ -592,6 +594,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private void OnMonitorsChanged(object? sender, EventArgs e)
     {
         // SystemEvents は別スレッドから通知される場合があるため UI スレッドへディスパッチ
-        Application.Current?.Dispatcher.InvokeAsync(RefreshMonitorsAsync);
+        _dispatcherService.InvokeAsync(RefreshMonitorsAsync);
     }
 }

@@ -1,10 +1,8 @@
 using System.Collections.ObjectModel;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MonitorControl.Models;
 using MonitorControl.Services;
-using Wpf.Ui.Controls;
 
 namespace MonitorControl.ViewModels;
 
@@ -82,7 +80,8 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
 {
     private readonly IHotkeyService _hotkeyService;
     private readonly ISettingsService _settingsService;
-    private readonly OsdWindow _osdWindow;
+    private readonly IOsdService _osdService;
+    private readonly IDispatcherService _dispatcherService;
     private IReadOnlyList<MonitorItemViewModel> _availableMonitors = [];
 
     [ObservableProperty]
@@ -158,11 +157,13 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
     public HotkeySettingsViewModel(
         IHotkeyService hotkeyService,
         ISettingsService settingsService,
-        OsdWindow osdWindow)
+        IOsdService osdService,
+        IDispatcherService dispatcherService)
     {
         _hotkeyService = hotkeyService;
         _settingsService = settingsService;
-        _osdWindow = osdWindow;
+        _osdService = osdService;
+        _dispatcherService = dispatcherService;
 
         _selectedActionOption = ActionOptions[0];
         _statusMessage = LocalizationService.Current["HotkeyPromptPressKey"];
@@ -403,7 +404,7 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
 
     private void OnHotkeyTriggered(object? sender, HotkeyBinding binding)
     {
-        Application.Current?.Dispatcher.InvokeAsync(() => ExecuteHotkeyAsync(binding));
+        _dispatcherService.InvokeAsync(() => ExecuteHotkeyAsync(binding));
     }
 
     private async Task ExecuteHotkeyAsync(HotkeyBinding binding)
@@ -453,11 +454,11 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
 
         var osdTarget = targets.FirstOrDefault(m => m.IsPrimary) ?? targets[0];
         var label = targets.Count > 1 ? LocalizationService.Current["OsdAllMonitors"] : osdTarget.FriendlyName;
-        _osdWindow.ShowLevel(
+        _osdService.ShowLevel(
             label,
             LocalizationService.Current["BrightnessLabel"],
             osdTarget.Brightness,
-            SymbolRegular.BrightnessHigh24,
+            OsdIconKind.Brightness,
             osdTarget.Info.Bounds);
     }
 
@@ -476,11 +477,11 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
 
         var osdTarget = contrastTargets.FirstOrDefault(m => m.IsPrimary) ?? contrastTargets[0];
         var label = contrastTargets.Count > 1 ? LocalizationService.Current["OsdAllMonitors"] : osdTarget.FriendlyName;
-        _osdWindow.ShowLevel(
+        _osdService.ShowLevel(
             label,
             LocalizationService.Current["ContrastLabel"],
             osdTarget.Contrast,
-            SymbolRegular.DarkTheme24,
+            OsdIconKind.Contrast,
             osdTarget.Info.Bounds);
     }
 
@@ -513,7 +514,7 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
         {
             var osdTarget = targets.FirstOrDefault(m => m.IsPrimary) ?? targets[0];
             var monitorLabel = targets.Count > 1 ? LocalizationService.Current["OsdAllMonitors"] : osdTarget.FriendlyName;
-            _osdWindow.ShowInputSwitch(monitorLabel, string.Join(" / ", switchedLabels), osdTarget.Info.Bounds);
+            _osdService.ShowInputSwitch(monitorLabel, string.Join(" / ", switchedLabels), osdTarget.Info.Bounds);
         }
     }
 
@@ -549,7 +550,7 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
             var osdTarget = targets.FirstOrDefault(m => m.IsPrimary) ?? targets[0];
             var monitorLabel = targets.Count > 1 ? LocalizationService.Current["OsdAllMonitors"] : osdTarget.FriendlyName;
             var osdInputName = targets.Count > 1 ? LocalizationService.Current["OsdNextInput"] : lastSwitched.EffectiveName;
-            _osdWindow.ShowInputSwitch(monitorLabel, osdInputName, osdTarget.Info.Bounds);
+            _osdService.ShowInputSwitch(monitorLabel, osdInputName, osdTarget.Info.Bounds);
         }
     }
 

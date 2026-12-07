@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\MonitorControl.Core\MonitorControl.Core.csproj" />
     <ProjectReference Include="..\..\src\MonitorControl\MonitorControl.csproj" />
   </ItemGroup>
 

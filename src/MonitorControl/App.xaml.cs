@@ -36,14 +36,17 @@ public partial class App : Application
     private static void ConfigureServices(IServiceCollection services)
     {
         services.AddSingleton<ISettingsService, JsonSettingsService>();
-        services.AddSingleton<IThemeService, ThemeService>();
+        services.AddSingleton<ThemeService>();
+        services.AddSingleton<IThemeService>(sp => sp.GetRequiredService<ThemeService>());
         services.AddSingleton<IStartupService, RegistryStartupService>();
         services.AddSingleton<IUpdateService, GitHubUpdateService>();
+        services.AddSingleton<IDispatcherService, WpfDispatcherService>();
         services.AddSingleton<IDdcCiService, DdcCiService>();
         services.AddSingleton<IWmiBrightnessService, WmiBrightnessService>();
         services.AddSingleton<IMonitorService, MonitorService>();
         services.AddSingleton<IHotkeyService, HotkeyService>();
         services.AddSingleton<OsdWindow>();
+        services.AddSingleton<IOsdService, WpfOsdService>();
         services.AddSingleton<HotkeySettingsViewModel>();
         services.AddSingleton<MainWindowViewModel>();
         services.AddSingleton<MainWindow>();
@@ -74,7 +77,7 @@ public partial class App : Application
         var settingsService = _serviceProvider.GetRequiredService<ISettingsService>();
         LocalizationService.Current.SetLanguage(settingsService.Current.Language);
 
-        var themeService = _serviceProvider.GetRequiredService<IThemeService>();
+        var themeService = _serviceProvider.GetRequiredService<ThemeService>();
         themeService.ApplyTheme(settingsService.Current.Theme);
 
         var viewModel = _serviceProvider.GetRequiredService<MainWindowViewModel>();

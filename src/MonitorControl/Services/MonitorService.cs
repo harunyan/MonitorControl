@@ -298,7 +298,7 @@ public sealed class MonitorService : IMonitorService
             var gdiDeviceName = sourceName.viewGdiDeviceName.ToString().TrimEnd('\0');
             var friendlyName = targetName.monitorFriendlyDeviceName.ToString().TrimEnd('\0');
             var devicePath = targetName.monitorDevicePath.ToString().TrimEnd('\0');
-            var stableKey = EdidParser.TryGetStableHardwareKey(devicePath);
+            var stableKey = WindowsEdidReader.TryGetStableHardwareKey(devicePath);
             var pnpPrefix = EdidParser.TryExtractPnpPrefix(devicePath);
 
             if (!string.IsNullOrWhiteSpace(gdiDeviceName))

@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/MonitorControl.Core/MonitorControl.Core.csproj" />
     <Project Path="src/MonitorControl/MonitorControl.csproj" />
   </Folder>
   <Folder Name="/tests/">

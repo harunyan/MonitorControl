@@ -1,14 +1,13 @@
 using System.Buffers.Binary;
 using System.Text;
-using Microsoft.Win32;
 
 namespace MonitorControl.Services;
 
 /// <summary>
-/// Windows レジストリからモニターの EDID バイナリを取得し、
+/// モニターの EDID バイナリおよびデバイスパスから、
 /// メーカー ID・製品コード・シリアル番号を抽出するヘルパークラスです。
 /// </summary>
-internal static class EdidParser
+public static class EdidParser
 {
     /// <summary>
     /// monitorDevicePath（例: \\?\DISPLAY#LEN4037#4&amp;...#{guid}）から
@@ -38,14 +37,19 @@ internal static class EdidParser
 
     /// <summary>
     /// monitorDevicePath（例: \\?\DISPLAY#BNQ796D#5&amp;...#{guid}）から
-    /// 「メーカーID-製品コード-シリアル番号」形式の一意キーを生成します。
-    /// 取得できない場合は null を返します。
+    /// ハードウェア ID とインスタンス ID を抽出します。
     /// </summary>
-    public static string? TryGetStableHardwareKey(string? monitorDevicePath)
+    public static bool TryExtractDeviceIds(
+        string? monitorDevicePath,
+        out string hardwareId,
+        out string instanceId)
     {
+        hardwareId = string.Empty;
+        instanceId = string.Empty;
+
         if (string.IsNullOrWhiteSpace(monitorDevicePath))
         {
-            return null;
+            return false;
         }
 
         // \\?\DISPLAY#<HardwareId>#<InstanceId>#{Guid} の形式を分解する
@@ -58,25 +62,18 @@ internal static class EdidParser
         var parts = trimmed.Split('#', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length < 3 || !parts[0].Equals("DISPLAY", StringComparison.OrdinalIgnoreCase))
         {
-            return null;
+            return false;
         }
 
-        var hardwareId = parts[1];
-        var instanceId = parts[2];
-
-        var edidBytes = ReadEdidFromRegistry(hardwareId, instanceId);
-        if (edidBytes is null || edidBytes.Length < 128)
-        {
-            return null;
-        }
-
-        return ParseHardwareKeyFromEdid(edidBytes, instanceId);
+        hardwareId = parts[1];
+        instanceId = parts[2];
+        return true;
     }
 
     /// <summary>
     /// 生の EDID バイナリから「メーカーID-製品コード-シリアル番号」形式の一意キーを生成します。
     /// </summary>
-    internal static string ParseHardwareKeyFromEdid(byte[] edidBytes, string fallbackInstanceId)
+    public static string ParseHardwareKeyFromEdid(byte[] edidBytes, string fallbackInstanceId)
     {
         var manufacturer = ParseManufacturerId(edidBytes);
         var productCode = BinaryPrimitives.ReadUInt16LittleEndian(edidBytes.AsSpan(10, 2));
@@ -88,20 +85,6 @@ internal static class EdidParser
             : fallbackInstanceId;
 
         return $"{manufacturer}-{productCode:X4}-{serialPart}";
-    }
-
-    private static byte[]? ReadEdidFromRegistry(string hardwareId, string instanceId)
-    {
-        try
-        {
-            var subKeyPath = $@"SYSTEM\CurrentControlSet\Enum\DISPLAY\{hardwareId}\{instanceId}\Device Parameters";
-            using var key = Registry.LocalMachine.OpenSubKey(subKeyPath, writable: false);
-            return key?.GetValue("EDID") as byte[];
-        }
-        catch
-        {
-            return null;
-        }
     }
 
     private static string ParseManufacturerId(byte[] edid)
