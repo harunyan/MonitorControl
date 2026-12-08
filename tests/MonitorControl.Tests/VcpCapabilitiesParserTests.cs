@@ -53,4 +53,32 @@ public sealed class VcpCapabilitiesParserTests
     {
         Assert.Equal(expected, VcpCapabilitiesParser.GetInputSourceName(code));
     }
+
+    [Fact]
+    public void TryGetMonitorInputOverrides_ReturnsCustomInputs_ForRegzaRmG277R()
+    {
+        var matched = VcpCapabilitiesParser.TryGetMonitorInputOverrides(
+            "TSB-1B63-37G31059#0",
+            "RM-G277R",
+            out var overrides);
+
+        Assert.True(matched);
+        Assert.Collection(
+            overrides,
+            x => Assert.Equal((0x05u, "HDMI-1"), (x.Code, x.Name)),
+            x => Assert.Equal((0x06u, "HDMI-2"), (x.Code, x.Name)),
+            x => Assert.Equal((0x07u, "DisplayPort"), (x.Code, x.Name)));
+    }
+
+    [Fact]
+    public void TryGetMonitorInputOverrides_ReturnsFalse_ForOtherMonitors()
+    {
+        var matched = VcpCapabilitiesParser.TryGetMonitorInputOverrides(
+            "BNQ-7953-L2M00614019#0",
+            "BenQ EW2780U",
+            out var overrides);
+
+        Assert.False(matched);
+        Assert.Empty(overrides);
+    }
 }

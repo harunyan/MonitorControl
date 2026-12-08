@@ -48,6 +48,37 @@ public static partial class VcpCapabilitiesParser
             : $"Input-{code:X2}";
 
     /// <summary>
+    /// Capabilities の標準 VCP 0x60 ではなく独自コードを使用する既知機種向けの入力ソース一覧を取得します。
+    /// </summary>
+    public static bool TryGetMonitorInputOverrides(
+        string? monitorId,
+        string? friendlyName,
+        out IReadOnlyList<InputSourceOption> overrides)
+    {
+        // REGZA RM-G277R (TSB-1B63) は Capabilities 上の 0x0F..0x12 に反応せず、
+        // 実機では 0x05 (HDMI-1) / 0x06 (HDMI-2) / 0x07 (DisplayPort) で動作する
+        var isRegzaRmG277R =
+            (!string.IsNullOrWhiteSpace(monitorId)
+                && monitorId.StartsWith("TSB-1B63-", StringComparison.OrdinalIgnoreCase))
+            || (!string.IsNullOrWhiteSpace(friendlyName)
+                && friendlyName.Contains("RM-G277R", StringComparison.OrdinalIgnoreCase));
+
+        if (isRegzaRmG277R)
+        {
+            overrides =
+            [
+                new InputSourceOption(0x05, "HDMI-1"),
+                new InputSourceOption(0x06, "HDMI-2"),
+                new InputSourceOption(0x07, "DisplayPort")
+            ];
+            return true;
+        }
+
+        overrides = [];
+        return false;
+    }
+
+    /// <summary>
     /// Capabilities 文字列から VCP 0x60（入力ソース）の対応値一覧を抽出します。
     /// </summary>
     public static IReadOnlyList<InputSourceOption> ParseInputSources(string? capabilities)

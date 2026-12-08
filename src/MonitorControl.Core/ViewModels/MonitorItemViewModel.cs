@@ -134,32 +134,49 @@ public sealed partial class MonitorItemViewModel : ObservableObject
 
         _currentInputCode = info.InputSource?.CurrentValue;
 
-        // Capabilities で取得した候補とキャッシュ済み入力コードを統合する
-        var mergedOptions = info.SupportedInputSources.ToList();
+        // 既知機種（REGZA RM-G277R 等）の独自入力コード上書きがある場合は、古いダミーキャッシュを破棄して上書き定義のみを採用する
+        List<InputSourceOption> mergedOptions;
         var cacheUpdated = false;
 
-        foreach (var opt in mergedOptions)
+        if (VcpCapabilitiesParser.TryGetMonitorInputOverrides(info.Id, info.FriendlyName, out var overriddenInputs))
         {
-            if (!saved.CachedInputCodes.Contains(opt.Code))
+            mergedOptions = overriddenInputs.ToList();
+            var expectedCodes = overriddenInputs.Select(o => o.Code).ToList();
+            if (!saved.CachedInputCodes.SequenceEqual(expectedCodes))
             {
-                saved.CachedInputCodes.Add(opt.Code);
+                saved.CachedInputCodes.Clear();
+                saved.CachedInputCodes.AddRange(expectedCodes);
                 cacheUpdated = true;
             }
         }
-
-        // 一時的に Capabilities 取得に失敗した場合は、キャッシュ・保存順・カスタム名から候補を復元する
-        var fallbackCodes = saved.CachedInputCodes
-            .Concat(saved.InputOrder)
-            .Concat(saved.InputCustomNames.Keys)
-            .Distinct();
-
-        foreach (var cachedCode in fallbackCodes)
+        else
         {
-            if (mergedOptions.All(o => o.Code != cachedCode))
+            // Capabilities で取得した候補とキャッシュ済み入力コードを統合する
+            mergedOptions = info.SupportedInputSources.ToList();
+
+            foreach (var opt in mergedOptions)
             {
-                mergedOptions.Add(new InputSourceOption(
-                    cachedCode,
-                    VcpCapabilitiesParser.GetInputSourceName(cachedCode)));
+                if (!saved.CachedInputCodes.Contains(opt.Code))
+                {
+                    saved.CachedInputCodes.Add(opt.Code);
+                    cacheUpdated = true;
+                }
+            }
+
+            // 一時的に Capabilities 取得に失敗した場合は、キャッシュ・保存順・カスタム名から候補を復元する
+            var fallbackCodes = saved.CachedInputCodes
+                .Concat(saved.InputOrder)
+                .Concat(saved.InputCustomNames.Keys)
+                .Distinct();
+
+            foreach (var cachedCode in fallbackCodes)
+            {
+                if (mergedOptions.All(o => o.Code != cachedCode))
+                {
+                    mergedOptions.Add(new InputSourceOption(
+                        cachedCode,
+                        VcpCapabilitiesParser.GetInputSourceName(cachedCode)));
+                }
             }
         }
 
