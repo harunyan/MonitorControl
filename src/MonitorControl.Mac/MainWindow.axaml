@@ -212,20 +212,25 @@
                                                            VerticalAlignment="Center" />
                                             </Grid>
 
-                                            <!-- 中央：識別番号とモニター名 -->
-                                            <StackPanel Grid.Row="1"
-                                                        VerticalAlignment="Center"
-                                                        HorizontalAlignment="Center">
-                                                <TextBlock Text="{Binding Index}"
-                                                           FontSize="26"
-                                                           FontWeight="Bold"
-                                                           HorizontalAlignment="Center" />
-                                                <TextBlock Text="{Binding FriendlyName}"
-                                                           FontSize="12"
-                                                           TextTrimming="CharacterEllipsis"
-                                                           HorizontalAlignment="Center"
-                                                           Margin="0,2,0,0" />
-                                            </StackPanel>
+                                            <!-- 中央：識別番号とモニター名（縮小表示対応） -->
+                                            <Viewbox Grid.Row="1"
+                                                     Stretch="Uniform"
+                                                     StretchDirection="DownOnly"
+                                                     VerticalAlignment="Center"
+                                                     HorizontalAlignment="Center"
+                                                     Margin="0,2">
+                                                <StackPanel VerticalAlignment="Center"
+                                                            HorizontalAlignment="Center">
+                                                    <TextBlock Text="{Binding Index}"
+                                                               FontSize="22"
+                                                               FontWeight="Bold"
+                                                               HorizontalAlignment="Center" />
+                                                    <TextBlock Text="{Binding FriendlyName}"
+                                                               FontSize="12"
+                                                               HorizontalAlignment="Center"
+                                                               Margin="0,1,0,0" />
+                                                </StackPanel>
+                                            </Viewbox>
 
                                             <!-- 下段：解像度と現在の入力ソース -->
                                             <StackPanel Grid.Row="2"

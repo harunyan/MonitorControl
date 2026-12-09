@@ -77,6 +77,11 @@ public partial class App : Application
         var settingsService = _serviceProvider.GetRequiredService<ISettingsService>();
         LocalizationService.Current.SetLanguage(settingsService.Current.Language);
 
+        if (_serviceProvider.GetRequiredService<IStartupService>() is RegistryStartupService registryStartup)
+        {
+            registryStartup.SyncRegisteredPathIfEnabled();
+        }
+
         var themeService = _serviceProvider.GetRequiredService<ThemeService>();
         themeService.ApplyTheme(settingsService.Current.Theme);
 
