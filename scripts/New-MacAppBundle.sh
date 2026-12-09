@@ -14,6 +14,8 @@ RID="osx-arm64"
 OUTPUT_ROOT="${REPO_ROOT}/artifacts/mac"
 NO_RESTORE=""
 VERSION=""
+SIGNING_IDENTITY="${MACOS_SIGNING_IDENTITY:--}"
+ENTITLEMENTS_PATH="${SCRIPT_DIR}/MonitorControl.Mac.entitlements"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -29,13 +31,17 @@ while [[ $# -gt 0 ]]; do
             VERSION="$2"
             shift 2
             ;;
+        -i|--identity)
+            SIGNING_IDENTITY="$2"
+            shift 2
+            ;;
         --no-restore)
             NO_RESTORE="--no-restore"
             shift
             ;;
         *)
             echo "不明な引数: $1" >&2
-            echo "使い方: $0 [--rid osx-arm64|osx-x64] [--output <dir>] [--version <ver>] [--no-restore]" >&2
+            echo "使い方: $0 [--rid osx-arm64|osx-x64] [--output <dir>] [--version <ver>] [--identity <cert>] [--no-restore]" >&2
             exit 1
             ;;
     esac
@@ -123,8 +129,17 @@ cat > "${CONTENTS_DIR}/Info.plist" <<PLIST
 PLIST
 
 if command -v codesign >/dev/null 2>&1; then
-    echo "==> アドホック署名を適用しています..."
-    codesign --force --deep --sign - "${APP_DIR}"
+    if [[ "${SIGNING_IDENTITY}" != "-" && -n "${SIGNING_IDENTITY}" ]]; then
+        echo "==> Developer ID 署名（Hardened Runtime）を適用しています..."
+        codesign --force --deep --timestamp --options runtime \
+            --entitlements "${ENTITLEMENTS_PATH}" \
+            --sign "${SIGNING_IDENTITY}" \
+            "${APP_DIR}"
+    else
+        echo "==> アドホック署名を適用しています..."
+        codesign --force --deep --sign - "${APP_DIR}"
+    fi
+    codesign --verify --deep --strict --verbose=2 "${APP_DIR}"
 fi
 
 ZIP_PATH="${OUTPUT_ROOT}/MonitorControl-${VERSION}-${RID}.zip"
