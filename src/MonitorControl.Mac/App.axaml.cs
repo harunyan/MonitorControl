@@ -45,9 +45,10 @@ public partial class App : Application
             var viewModel = _serviceProvider.GetRequiredService<MainWindowViewModel>();
             viewModel.ExitForUpdateRequested += (_, _) => ExitApplication(desktop);
 
-            _mainWindow = new MainWindow(viewModel);
+            _mainWindow = new MainWindow(viewModel, settingsService);
             _mainWindow.Closing += (_, e) =>
             {
+                _mainWindow.SaveWindowPlacement();
                 if (!_isExplicitExit)
                 {
                     // 閉じるボタンでは終了せずメニューバー / トレイへ格納する
@@ -56,10 +57,14 @@ public partial class App : Application
                 }
             };
 
-            InitializeTrayIcon(desktop);
+            InitializeTrayIcon(desktop, viewModel);
 
             desktop.MainWindow = _mainWindow;
-            _mainWindow.Show();
+            var startMinimized = desktop.Args?.Contains("--minimized", StringComparer.OrdinalIgnoreCase) == true;
+            if (!startMinimized)
+            {
+                _mainWindow.Show();
+            }
             _ = viewModel.RefreshMonitorsAsync();
         }
 
@@ -70,28 +75,32 @@ public partial class App : Application
     {
         services.AddSingleton<ISettingsService, JsonSettingsService>();
         services.AddSingleton<IThemeService, AvaloniaThemeService>();
-        services.AddSingleton<IStartupService, StubStartupService>();
+        services.AddSingleton<IStartupService, MacStartupService>();
         services.AddSingleton<IUpdateService, GitHubUpdateService>();
         services.AddSingleton<IDispatcherService, AvaloniaDispatcherService>();
-        services.AddSingleton<IDdcCiService, StubDdcCiService>();
-        services.AddSingleton<IWmiBrightnessService, StubWmiBrightnessService>();
-        services.AddSingleton<IMonitorService, StubMonitorService>();
-        services.AddSingleton<IHotkeyService, StubHotkeyService>();
-        services.AddSingleton<IOsdService, StubOsdService>();
+        services.AddSingleton<IDdcCiService, MacDdcCiService>();
+        services.AddSingleton<IWmiBrightnessService, MacDisplayBrightnessService>();
+        services.AddSingleton<IMonitorService, MacMonitorService>();
+        services.AddSingleton<IHotkeyService, MacHotkeyService>();
+        services.AddSingleton<IOsdService, AvaloniaOsdService>();
         services.AddSingleton<HotkeySettingsViewModel>();
         services.AddSingleton<MainWindowViewModel>();
     }
 
-    private void InitializeTrayIcon(IClassicDesktopStyleApplicationLifetime desktop)
+    private void InitializeTrayIcon(IClassicDesktopStyleApplicationLifetime desktop, MainWindowViewModel viewModel)
     {
         var showItem = new NativeMenuItem("MonitorControl を開く");
         showItem.Click += (_, _) => ShowMainWindow();
+
+        var refreshItem = new NativeMenuItem("モニター再検出");
+        refreshItem.Click += (_, _) => _ = viewModel.RefreshMonitorsAsync();
 
         var exitItem = new NativeMenuItem("終了");
         exitItem.Click += (_, _) => ExitApplication(desktop);
 
         var menu = new NativeMenu();
         menu.Add(showItem);
+        menu.Add(refreshItem);
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(exitItem);
 
@@ -123,6 +132,7 @@ public partial class App : Application
     private void ExitApplication(IClassicDesktopStyleApplicationLifetime desktop)
     {
         _isExplicitExit = true;
+        _mainWindow?.SaveWindowPlacement();
         _trayIcon?.Dispose();
         _serviceProvider?.Dispose();
         desktop.Shutdown();

@@ -1,0 +1,74 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="MonitorControl.Mac.OsdWindow"
+        Title="MonitorControl OSD"
+        Width="320"
+        SizeToContent="Height"
+        WindowDecorations="None"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
+        CanResize="False"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Focusable="False"
+        IsHitTestVisible="False"
+        Topmost="True">
+
+    <Window.Transitions>
+        <Transitions>
+            <DoubleTransition Property="Opacity" Duration="0:0:0.22" />
+        </Transitions>
+    </Window.Transitions>
+
+    <Border Margin="8"
+            CornerRadius="12"
+            BorderThickness="1"
+            Background="{DynamicResource AppCardBackgroundBrush}"
+            BorderBrush="{DynamicResource AppCardBorderBrush}"
+            BoxShadow="0 4 14 0 #4D000000"
+            Padding="16,12">
+        <Grid RowDefinitions="Auto,Auto,Auto">
+            <!-- モニター名 -->
+            <TextBlock x:Name="MonitorNameText"
+                       Grid.Row="0"
+                       FontSize="12"
+                       Foreground="{DynamicResource AppSecondaryTextBrush}"
+                       TextTrimming="CharacterEllipsis"
+                       Margin="0,0,0,6" />
+
+            <!-- アクションアイコン・ラベル・現在値 -->
+            <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
+                <TextBlock x:Name="ActionIconText"
+                           Grid.Column="0"
+                           Text="☀"
+                           FontSize="18"
+                           Margin="0,0,10,0"
+                           VerticalAlignment="Center" />
+
+                <TextBlock x:Name="ActionLabelText"
+                           Grid.Column="1"
+                           FontWeight="SemiBold"
+                           FontSize="14"
+                           Foreground="{DynamicResource AppPrimaryTextBrush}"
+                           TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center" />
+
+                <TextBlock x:Name="ValueText"
+                           Grid.Column="2"
+                           FontWeight="Bold"
+                           FontSize="15"
+                           Foreground="{DynamicResource AppPrimaryTextBrush}"
+                           Margin="10,0,0,0"
+                           VerticalAlignment="Center" />
+            </Grid>
+
+            <!-- 進捗バー（輝度・コントラスト時のみ表示） -->
+            <ProgressBar x:Name="LevelProgressBar"
+                         Grid.Row="2"
+                         Margin="0,8,0,0"
+                         Height="6"
+                         Minimum="0"
+                         Maximum="100" />
+        </Grid>
+    </Border>
+</Window>

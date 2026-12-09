@@ -1,6 +1,6 @@
 # MonitorControl
 
-Windows 10 / 11 環境において、**DDC/CI（Display Data Channel Command Interface）** を利用して複数の外部モニターの輝度・コントラスト・入力ソースを一元制御するためのデスクトップアプリケーションです。
+Windows 10 / 11 および macOS（Apple Silicon）環境において、**DDC/CI（Display Data Channel Command Interface）** 等を利用して複数の外部モニターおよび内蔵ディスプレイの輝度・コントラスト・入力ソースを一元制御するためのデスクトップアプリケーションです。
 
 > [!NOTE]
 > 本プロジェクトは現在開発中です（現在のベースバージョン: `0.6.2`）。詳細な仕様と今後の開発計画は [機能仕様書](docs/FEATURES.md) および [実装ロードマップ](docs/ROADMAP.md) をご覧ください。
@@ -30,6 +30,11 @@ Windows 10 / 11 環境において、**DDC/CI（Display Data Channel Command Int
 - **多言語対応 ＆ テーマ切り替え**
   - システム言語追従（既定）および英語 / 日本語のリアルタイム切り替えに対応しています。
   - Windows 11 準拠の Mica 背景およびシステム / ライト / ダークのテーマ切り替えに対応しています。
+- **macOS（Apple Silicon）対応（`MonitorControl.Mac`）**
+  - `CoreGraphics` / `CoreDisplay` による接続ディスプレイ検出・配置取得・構成変更の自動追従に対応しています。
+  - Apple Silicon 環境の `IOAVService`（I2C）を用いた外部モニターの DDC/CI（輝度・コントラスト・入力ソース・Capabilities）制御に対応しています。
+  - `DisplayServices` フレームワークを用いた内蔵ディスプレイ等の輝度制御に対応しています。
+  - Avalonia ベースの半透明 OSD 表示、Carbon `RegisterEventHotKey` によるグローバルホットキー、`LaunchAgents`（`--minimized`）によるログイン時自動起動、メニューバー常駐に対応しています。
 
 ---
 
@@ -46,23 +51,26 @@ Windows 10 / 11 環境において、**DDC/CI（Display Data Channel Command Int
 
 | 項目 | 技術 / ライブラリ |
 | :--- | :--- |
-| **ランタイム / UI** | .NET 10 (LTS) / WPF (`net10.0-windows`) |
-| **UI コンポーネント** | WPF-UI (`WPF-UI`) |
-| **Win32 / DDC/CI** | `Microsoft.Windows.CsWin32` (`dxva2.dll`, `user32.dll`, `gdi32.dll`) |
-| **MVVM / DI** | `CommunityToolkit.Mvvm` / `Microsoft.Extensions.DependencyInjection` |
+| **共通コア** | .NET 10 (`MonitorControl.Core`) / `CommunityToolkit.Mvvm` |
+| **Windows UI / API** | WPF (`net10.0-windows`) / `WPF-UI` / `Microsoft.Windows.CsWin32` (`dxva2.dll`, `user32.dll`, `gdi32.dll`) |
+| **macOS UI / API** | Avalonia (`net10.0`) / `CoreGraphics` / `IOKit` (`IOAVService`) / `DisplayServices` / `Carbon` |
+| **DI** | `Microsoft.Extensions.DependencyInjection` |
 | **バージョン管理** | `Directory.Build.props` による単一ソース管理 |
 
 ---
 
 ## 動作要件
 
-- Windows 10 または Windows 11
+- **Windows**: Windows 10 または Windows 11
+- **macOS**: macOS（Apple Silicon 環境推奨）
 - 制御対象の外部モニター側で **DDC/CI が有効** になっていること
 - ビルド・ソースからの実行には **.NET 10 SDK** が必要です（[global.json](global.json) で SDK バージョンを指定）
 
 ---
 
 ## ビルドと実行方法
+
+### Windows
 
 ```powershell
 # 依存パッケージの復元とビルド
@@ -73,6 +81,16 @@ dotnet test tests/MonitorControl.Tests/MonitorControl.Tests.csproj
 
 # アプリケーションの起動
 dotnet run --project src/MonitorControl/MonitorControl.csproj
+```
+
+### macOS
+
+```zsh
+# 依存パッケージの復元とビルド
+dotnet build src/MonitorControl.Mac/MonitorControl.Mac.csproj
+
+# アプリケーションの起動
+dotnet run --project src/MonitorControl.Mac/MonitorControl.Mac.csproj
 ```
 
 ---
@@ -92,7 +110,9 @@ MonitorControl/
 │   └── winget/                 # WinGet 配布用マニフェスト
 ├── scripts/                    # リリース・マニフェスト更新スクリプト
 ├── src/
-│   └── MonitorControl/         # WPF アプリケーション本体
+│   ├── MonitorControl.Core/    # 共通モデル・ViewModel・サービスインターフェース
+│   ├── MonitorControl/         # Windows (WPF) アプリケーション本体
+│   └── MonitorControl.Mac/     # macOS (Avalonia) アプリケーション本体
 └── tests/
     └── MonitorControl.Tests/   # xUnit 単体テストプロジェクト
 ```

@@ -155,7 +155,8 @@
         </Border>
 
         <!-- タブ 0: モニター制御画面 -->
-        <Grid Grid.Row="2"
+        <Grid x:Name="MonitorControlGrid"
+              Grid.Row="2"
               IsVisible="{Binding SelectedTabIndex, Converter={StaticResource IntEqualsConverter}, ConverterParameter=0}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="195" MinHeight="130" />

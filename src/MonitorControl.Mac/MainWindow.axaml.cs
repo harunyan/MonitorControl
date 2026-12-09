@@ -1,5 +1,8 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Threading;
+using MonitorControl.Services;
 using MonitorControl.ViewModels;
 
 namespace MonitorControl.Mac;
@@ -10,6 +13,10 @@ namespace MonitorControl.Mac;
 public partial class MainWindow : Window
 {
     private readonly MainWindowViewModel? _viewModel;
+    private readonly ISettingsService? _settingsService;
+    private readonly DispatcherTimer _saveDebounceTimer;
+    private PixelPoint? _lastNormalPosition;
+    private Size? _lastNormalSize;
 
     /// <summary>
     /// デザイナー用にメインウィンドウを初期化します。
@@ -17,16 +24,187 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _saveDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
     }
 
     /// <summary>
-    /// ViewModel を指定してメインウィンドウを初期化します。
+    /// ViewModel と設定サービスを指定してメインウィンドウを初期化します。
     /// </summary>
-    public MainWindow(MainWindowViewModel viewModel)
+    public MainWindow(MainWindowViewModel viewModel, ISettingsService settingsService)
     {
         _viewModel = viewModel;
+        _settingsService = settingsService;
         DataContext = viewModel;
         InitializeComponent();
+
+        _saveDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _saveDebounceTimer.Tick += (_, _) =>
+        {
+            _saveDebounceTimer.Stop();
+            SaveWindowPlacement(saveAsync: true);
+        };
+
+        RestoreWindowPlacement();
+
+        PositionChanged += OnWindowGeometryChanged;
+        SizeChanged += OnWindowGeometryChanged;
+    }
+
+    private void OnWindowGeometryChanged(object? sender, EventArgs e)
+    {
+        if (WindowState == WindowState.Normal)
+        {
+            if (Width >= MinWidth && Height >= MinHeight && double.IsFinite(Width) && double.IsFinite(Height))
+            {
+                _lastNormalSize = new Size(Width, Height);
+            }
+
+            _lastNormalPosition = Position;
+        }
+
+        if (IsVisible)
+        {
+            _saveDebounceTimer.Stop();
+            _saveDebounceTimer.Start();
+        }
+    }
+
+    private void RestoreWindowPlacement()
+    {
+        if (_settingsService is null)
+        {
+            return;
+        }
+
+        var windowSettings = _settingsService.Current.Window;
+
+        if (windowSettings.Width is double width && double.IsFinite(width) && width >= MinWidth)
+        {
+            Width = width;
+        }
+
+        if (windowSettings.Height is double height && double.IsFinite(height) && height >= MinHeight)
+        {
+            Height = height;
+        }
+
+        _lastNormalSize = new Size(Width, Height);
+
+        if (windowSettings.Left is double left
+            && windowSettings.Top is double top
+            && double.IsFinite(left)
+            && double.IsFinite(top))
+        {
+            var pixelX = (int)Math.Round(left);
+            var pixelY = (int)Math.Round(top);
+            if (IsPositionWithinScreens(pixelX, pixelY, Width, Height))
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual;
+                Position = new PixelPoint(pixelX, pixelY);
+                _lastNormalPosition = Position;
+            }
+        }
+
+        if (windowSettings.IsMaximized)
+        {
+            Opened += (_, _) => WindowState = WindowState.Maximized;
+        }
+
+        if (windowSettings.MonitorCanvasHeight is double canvasHeight
+            && double.IsFinite(canvasHeight)
+            && MonitorControlGrid.RowDefinitions.Count > 0)
+        {
+            var row = MonitorControlGrid.RowDefinitions[0];
+            if (canvasHeight >= row.MinHeight)
+            {
+                row.Height = new GridLength(canvasHeight, GridUnitType.Pixel);
+            }
+        }
+    }
+
+    private bool IsPositionWithinScreens(int left, int top, double widthDip, double heightDip)
+    {
+        var screens = Screens.All;
+        if (screens.Count == 0)
+        {
+            return true;
+        }
+
+        const int minVisibleMargin = 80;
+        foreach (var screen in screens)
+        {
+            var scale = screen.Scaling > 0 ? screen.Scaling : 1.0;
+            var widthPx = (int)Math.Round(widthDip * scale);
+            var heightPx = (int)Math.Round(heightDip * scale);
+            var bounds = screen.Bounds;
+
+            if (left + widthPx >= bounds.X + minVisibleMargin
+                && left <= bounds.X + bounds.Width - minVisibleMargin
+                && top + heightPx >= bounds.Y + minVisibleMargin
+                && top <= bounds.Y + bounds.Height - minVisibleMargin)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 現在のウィンドウサイズ・位置・最大化状態・配置図エリアの高さを設定へ保存します。
+    /// </summary>
+    public void SaveWindowPlacement(bool saveAsync = false)
+    {
+        if (_settingsService is null)
+        {
+            return;
+        }
+
+        _saveDebounceTimer.Stop();
+
+        var windowSettings = _settingsService.Current.Window;
+        var currentSize = WindowState == WindowState.Normal
+            ? new Size(Width, Height)
+            : _lastNormalSize;
+
+        if (currentSize is { } size
+            && double.IsFinite(size.Width) && double.IsFinite(size.Height)
+            && size.Width >= MinWidth && size.Height >= MinHeight)
+        {
+            windowSettings.Width = size.Width;
+            windowSettings.Height = size.Height;
+        }
+
+        var currentPos = WindowState == WindowState.Normal
+            ? Position
+            : _lastNormalPosition;
+
+        if (currentPos is { } pos)
+        {
+            windowSettings.Left = pos.X;
+            windowSettings.Top = pos.Y;
+        }
+
+        windowSettings.IsMaximized = WindowState == WindowState.Maximized;
+
+        if (MonitorControlGrid.RowDefinitions.Count > 0)
+        {
+            var row = MonitorControlGrid.RowDefinitions[0];
+            var actualHeight = row.ActualHeight;
+            if (double.IsFinite(actualHeight) && actualHeight >= row.MinHeight)
+            {
+                windowSettings.MonitorCanvasHeight = actualHeight;
+            }
+        }
+
+        if (saveAsync)
+        {
+            _ = _settingsService.SaveAsync();
+        }
+        else
+        {
+            _settingsService.Save();
+        }
     }
 
     private void MonitorCanvas_SizeChanged(object? sender, SizeChangedEventArgs e)
