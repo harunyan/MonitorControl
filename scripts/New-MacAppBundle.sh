@@ -153,8 +153,27 @@ if command -v ditto >/dev/null 2>&1; then
     ditto -c -k --sequesterRsrc --keepParent "${APP_DIR}" "${ZIP_PATH}"
 fi
 
+DMG_PATH="${OUTPUT_ROOT}/MonitorControl-${VERSION}-${RID}.dmg"
+if command -v hdiutil >/dev/null 2>&1; then
+    echo "==> 配布用 DMG を生成しています..."
+    DMG_STAGING_DIR="${OUTPUT_ROOT}/dmg-staging-${RID}"
+    rm -rf "${DMG_STAGING_DIR}" "${DMG_PATH}"
+    mkdir -p "${DMG_STAGING_DIR}"
+    ditto "${APP_DIR}" "${DMG_STAGING_DIR}/MonitorControl.app"
+    ln -s /Applications "${DMG_STAGING_DIR}/Applications"
+    hdiutil create -volname "MonitorControl" -srcfolder "${DMG_STAGING_DIR}" -ov -format UDZO "${DMG_PATH}"
+    rm -rf "${DMG_STAGING_DIR}"
+
+    if command -v codesign >/dev/null 2>&1 && [[ "${SIGNING_IDENTITY}" != "-" && -n "${SIGNING_IDENTITY}" ]]; then
+        codesign --force --timestamp --sign "${SIGNING_IDENTITY}" "${DMG_PATH}"
+    fi
+fi
+
 echo "==> 完了: ${APP_DIR}"
 echo "    単一実行ファイル: ${BINARY_SRC}"
 if [[ -f "${ZIP_PATH}" ]]; then
     echo "    配布用 ZIP: ${ZIP_PATH}"
+fi
+if [[ -f "${DMG_PATH}" ]]; then
+    echo "    配布用 DMG: ${DMG_PATH}"
 fi

@@ -154,6 +154,42 @@ jobs:
           xcrun stapler staple "$APP_DIR"
           rm -f "$ZIP_PATH"
           ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" "$ZIP_PATH"
+
+          # ステープル済み .app から DMG を再作成して署名・公証・ステープルする
+          DMG_PATH="artifacts/mac/MonitorControl-${VER}-osx-arm64.dmg"
+          DMG_STAGING="artifacts/mac/dmg-staging-notary"
+          rm -rf "$DMG_STAGING" "$DMG_PATH"
+          mkdir -p "$DMG_STAGING"
+          ditto "$APP_DIR" "$DMG_STAGING/MonitorControl.app"
+          ln -s /Applications "$DMG_STAGING/Applications"
+          hdiutil create -volname "MonitorControl" -srcfolder "$DMG_STAGING" -ov -format UDZO "$DMG_PATH"
+          rm -rf "$DMG_STAGING"
+          codesign --force --timestamp --sign "$MACOS_SIGNING_IDENTITY" "$DMG_PATH"
+
+          DMG_SUBMIT_JSON="${RUNNER_TEMP}/notary-dmg-result.json"
+          xcrun notarytool submit "$DMG_PATH" \
+            --key "$P8_PATH" \
+            --key-id "$APPLE_API_KEY_ID" \
+            --issuer "$APPLE_API_ISSUER_ID" \
+            --wait \
+            --output-format json > "$DMG_SUBMIT_JSON"
+
+          cat "$DMG_SUBMIT_JSON"
+          DMG_SUBMISSION_ID="$(jq -r '.id // empty' "$DMG_SUBMIT_JSON")"
+          DMG_SUBMISSION_STATUS="$(jq -r '.status // empty' "$DMG_SUBMIT_JSON")"
+
+          if [[ "$DMG_SUBMISSION_STATUS" != "Accepted" ]]; then
+            echo "DMG の公証が拒否されました (status=${DMG_SUBMISSION_STATUS})。詳細ログを取得します..."
+            if [[ -n "$DMG_SUBMISSION_ID" ]]; then
+              xcrun notarytool log "$DMG_SUBMISSION_ID" \
+                --key "$P8_PATH" \
+                --key-id "$APPLE_API_KEY_ID" \
+                --issuer "$APPLE_API_ISSUER_ID" || true
+            fi
+            exit 1
+          fi
+
+          xcrun stapler staple "$DMG_PATH"
           rm -f "$P8_PATH"
 
       - name: Cleanup keychain and temporary credentials
@@ -165,11 +201,13 @@ jobs:
           fi
           rm -f "${RUNNER_TEMP}/cert.p12" "${RUNNER_TEMP}/AuthKey.p8"
 
-      - name: Upload osx-arm64 artifact
+      - name: Upload osx-arm64 artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: osx-arm64-zip
-          path: artifacts/mac/MonitorControl-${{ steps.version.outputs.version }}-osx-arm64.zip
+          name: osx-arm64-assets
+          path: |
+            artifacts/mac/MonitorControl-${{ steps.version.outputs.version }}-osx-arm64.zip
+            artifacts/mac/MonitorControl-${{ steps.version.outputs.version }}-osx-arm64.dmg
 
   create-release:
     needs: [publish-win-x64, publish-osx-arm64]
@@ -185,5 +223,7 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: release-assets/*.zip
+          files: |
+            release-assets/*.zip
+            release-assets/*.dmg
           generate_release_notes: true
