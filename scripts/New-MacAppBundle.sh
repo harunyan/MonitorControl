@@ -131,7 +131,11 @@ PLIST
 if command -v codesign >/dev/null 2>&1; then
     if [[ "${SIGNING_IDENTITY}" != "-" && -n "${SIGNING_IDENTITY}" ]]; then
         echo "==> Developer ID 署名（Hardened Runtime）を適用しています..."
-        codesign --force --deep --timestamp --options runtime \
+        codesign --force --timestamp --options runtime \
+            --entitlements "${ENTITLEMENTS_PATH}" \
+            --sign "${SIGNING_IDENTITY}" \
+            "${MACOS_DIR}/MonitorControl"
+        codesign --force --timestamp --options runtime \
             --entitlements "${ENTITLEMENTS_PATH}" \
             --sign "${SIGNING_IDENTITY}" \
             "${APP_DIR}"

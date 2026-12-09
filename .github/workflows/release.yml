@@ -128,11 +128,28 @@ jobs:
 
           echo "$APPLE_API_KEY_P8_BASE64" | base64 --decode > "$P8_PATH"
 
+          SUBMIT_JSON="${RUNNER_TEMP}/notary-result.json"
           xcrun notarytool submit "$ZIP_PATH" \
             --key "$P8_PATH" \
             --key-id "$APPLE_API_KEY_ID" \
             --issuer "$APPLE_API_ISSUER_ID" \
-            --wait
+            --wait \
+            --output-format json > "$SUBMIT_JSON"
+
+          cat "$SUBMIT_JSON"
+          SUBMISSION_ID="$(jq -r '.id // empty' "$SUBMIT_JSON")"
+          SUBMISSION_STATUS="$(jq -r '.status // empty' "$SUBMIT_JSON")"
+
+          if [[ "$SUBMISSION_STATUS" != "Accepted" ]]; then
+            echo "公証が拒否されました (status=${SUBMISSION_STATUS})。詳細ログを取得します..."
+            if [[ -n "$SUBMISSION_ID" ]]; then
+              xcrun notarytool log "$SUBMISSION_ID" \
+                --key "$P8_PATH" \
+                --key-id "$APPLE_API_KEY_ID" \
+                --issuer "$APPLE_API_ISSUER_ID" || true
+            fi
+            exit 1
+          fi
 
           xcrun stapler staple "$APP_DIR"
           rm -f "$ZIP_PATH"
