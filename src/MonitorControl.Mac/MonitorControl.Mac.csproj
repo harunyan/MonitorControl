@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\app.png" />
+    <AvaloniaResource Include="Assets\tray-icon.png" />
     <AvaloniaResource Include="..\MonitorControl\Assets\app.ico" Link="Assets\app.ico" />
   </ItemGroup>
 

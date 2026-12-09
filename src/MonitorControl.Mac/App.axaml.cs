@@ -104,7 +104,7 @@ public partial class App : Application
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(exitItem);
 
-        using var iconStream = AssetLoader.Open(new Uri("avares://MonitorControl.Mac/Assets/app.png"));
+        using var iconStream = AssetLoader.Open(new Uri("avares://MonitorControl.Mac/Assets/tray-icon.png"));
         _trayIcon = new TrayIcon
         {
             Icon = new WindowIcon(iconStream),
@@ -112,6 +112,7 @@ public partial class App : Application
             Menu = menu,
             IsVisible = true
         };
+        MacOSProperties.SetIsTemplateIcon(_trayIcon, true);
         _trayIcon.Clicked += (_, _) => ShowMainWindow();
 
         TrayIcon.SetIcons(this, [_trayIcon]);
