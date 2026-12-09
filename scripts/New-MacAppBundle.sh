@@ -9,6 +9,7 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 PROJECT_PATH="${REPO_ROOT}/src/MonitorControl.Mac/MonitorControl.Mac.csproj"
 PROPS_PATH="${REPO_ROOT}/Directory.Build.props"
 ICO_PATH="${REPO_ROOT}/src/MonitorControl/Assets/app.ico"
+ICNS_PATH="${REPO_ROOT}/src/MonitorControl.Mac/Assets/app.icns"
 
 RID="osx-arm64"
 OUTPUT_ROOT="${REPO_ROOT}/artifacts/mac"
@@ -92,8 +93,10 @@ if [[ "${DMG_ONLY}" != "true" ]]; then
     cp "${BINARY_SRC}" "${MACOS_DIR}/MonitorControl"
     chmod +x "${MACOS_DIR}/MonitorControl"
 
-    # app.ico から macOS 用 icns アイコンを生成する
-    if [[ -f "${ICO_PATH}" ]] && command -v sips >/dev/null 2>&1; then
+    # macOS 専用 icns アイコンを配置する（未配置時は app.ico から変換）
+    if [[ -f "${ICNS_PATH}" ]]; then
+        cp "${ICNS_PATH}" "${RESOURCES_DIR}/app.icns"
+    elif [[ -f "${ICO_PATH}" ]] && command -v sips >/dev/null 2>&1; then
         BASE_PNG="/tmp/monitorcontrol-icon-base-$$.png"
         ICON_512_PNG="/tmp/monitorcontrol-icon-512-$$.png"
         if sips -s format png "${ICO_PATH}" --out "${BASE_PNG}" >/dev/null 2>&1 \
@@ -161,19 +164,60 @@ PLIST
     fi
 fi
 
+DMG_BG_PATH="${SCRIPT_DIR}/dmg-background.png"
 if command -v hdiutil >/dev/null 2>&1; then
     echo "==> 配布用 DMG を生成しています..."
     RW_DMG="${OUTPUT_ROOT}/rw-${RID}-$$.dmg"
-    MOUNT_DIR="${OUTPUT_ROOT}/mnt-${RID}-$$"
-    rm -rf "${MOUNT_DIR}" "${RW_DMG}" "${DMG_PATH}"
-    mkdir -p "${MOUNT_DIR}"
+    VOLUME_NAME="MonitorControl"
+    MOUNT_DIR="/Volumes/${VOLUME_NAME}"
+    rm -f "${RW_DMG}" "${DMG_PATH}"
 
-    hdiutil create -size 220m -fs HFS+ -volname "MonitorControl" -ov "${RW_DMG}" >/dev/null
-    hdiutil attach "${RW_DMG}" -nobrowse -noautoopen -mountpoint "${MOUNT_DIR}" >/dev/null
+    if [[ -d "${MOUNT_DIR}" ]]; then
+        hdiutil detach "${MOUNT_DIR}" -force >/dev/null 2>&1 || true
+    fi
+
+    hdiutil create -size 220m -fs HFS+ -volname "${VOLUME_NAME}" -ov "${RW_DMG}" >/dev/null
+    hdiutil attach "${RW_DMG}" -readwrite -noverify -noautoopen >/dev/null
+
     ditto "${APP_DIR}" "${MOUNT_DIR}/MonitorControl.app"
     ln -s /Applications "${MOUNT_DIR}/Applications"
+
+    if [[ -f "${DMG_BG_PATH}" ]]; then
+        mkdir -p "${MOUNT_DIR}/.background"
+        cp "${DMG_BG_PATH}" "${MOUNT_DIR}/.background/background.png"
+    fi
+
+    # Finder の表示レイアウト（背景矢印・アイコンサイズ・左右配置）を設定する
+    if command -v osascript >/dev/null 2>&1; then
+        osascript <<APPLESCRIPT >/dev/null 2>&1 || true
+tell application "Finder"
+    tell disk "${VOLUME_NAME}"
+        open
+        set current view of container window to icon view
+        set toolbar visible of container window to false
+        set statusbar visible of container window to false
+        set the bounds of container window to {100, 100, 700, 500}
+        set viewOptions to the icon view options of container window
+        set arrangement of viewOptions to not arranged
+        set icon size of viewOptions to 112
+        set text size of viewOptions to 13
+        if exists file ".background:background.png" then
+            set background picture of viewOptions to file ".background:background.png"
+        end if
+        set position of item "MonitorControl.app" of container window to {165, 195}
+        set position of item "Applications" of container window to {435, 195}
+        close
+        open
+        update without registering applications
+        delay 2
+        close
+    end tell
+end tell
+APPLESCRIPT
+    fi
+
+    sync
     hdiutil detach "${MOUNT_DIR}" >/dev/null
-    rmdir "${MOUNT_DIR}"
 
     hdiutil convert "${RW_DMG}" -format UDZO -ov -o "${DMG_PATH}" >/dev/null
     rm -f "${RW_DMG}"

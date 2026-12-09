@@ -104,7 +104,7 @@ public partial class App : Application
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(exitItem);
 
-        using var iconStream = AssetLoader.Open(new Uri("avares://MonitorControl.Mac/Assets/app.ico"));
+        using var iconStream = AssetLoader.Open(new Uri("avares://MonitorControl.Mac/Assets/app.png"));
         _trayIcon = new TrayIcon
         {
             Icon = new WindowIcon(iconStream),
