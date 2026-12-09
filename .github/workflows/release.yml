@@ -157,14 +157,11 @@ jobs:
 
           # ステープル済み .app から DMG を再作成して署名・公証・ステープルする
           DMG_PATH="artifacts/mac/MonitorControl-${VER}-osx-arm64.dmg"
-          DMG_STAGING="artifacts/mac/dmg-staging-notary"
-          rm -rf "$DMG_STAGING" "$DMG_PATH"
-          mkdir -p "$DMG_STAGING"
-          ditto "$APP_DIR" "$DMG_STAGING/MonitorControl.app"
-          ln -s /Applications "$DMG_STAGING/Applications"
-          hdiutil create -volname "MonitorControl" -srcfolder "$DMG_STAGING" -ov -format UDZO "$DMG_PATH"
-          rm -rf "$DMG_STAGING"
-          codesign --force --timestamp --sign "$MACOS_SIGNING_IDENTITY" "$DMG_PATH"
+          ./scripts/New-MacAppBundle.sh \
+            --rid osx-arm64 \
+            --version "${VER}" \
+            --identity "$MACOS_SIGNING_IDENTITY" \
+            --dmg-only
 
           DMG_SUBMIT_JSON="${RUNNER_TEMP}/notary-dmg-result.json"
           xcrun notarytool submit "$DMG_PATH" \
