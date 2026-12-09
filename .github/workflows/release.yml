@@ -39,12 +39,63 @@ jobs:
             --self-contained true `
             -p:PublishSingleFile=true `
             -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:Version=${{ steps.version.outputs.version }} `
             -o publish-win-x64
           Remove-Item publish-win-x64\*.pdb -Force -ErrorAction SilentlyContinue
           Compress-Archive -Path publish-win-x64\* -DestinationPath "MonitorControl-${{ steps.version.outputs.version }}-win-x64.zip" -Force
 
+      - name: Upload win-x64 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: win-x64-zip
+          path: MonitorControl-${{ steps.version.outputs.version }}-win-x64.zip
+
+  publish-osx-arm64:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Resolve version from tag
+        id: version
+        shell: bash
+        run: |
+          TAG="${{ github.ref_name }}"
+          VER="${TAG#v}"
+          VER="${VER#V}"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Build macOS app bundle and ZIP
+        shell: bash
+        run: |
+          chmod +x scripts/New-MacAppBundle.sh
+          ./scripts/New-MacAppBundle.sh --rid osx-arm64 --version "${{ steps.version.outputs.version }}"
+
+      - name: Upload osx-arm64 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: osx-arm64-zip
+          path: artifacts/mac/MonitorControl-${{ steps.version.outputs.version }}-osx-arm64.zip
+
+  create-release:
+    needs: [publish-win-x64, publish-osx-arm64]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: MonitorControl-${{ steps.version.outputs.version }}-win-x64.zip
+          files: release-assets/*.zip
           generate_release_notes: true

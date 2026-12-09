@@ -9,7 +9,7 @@ internal static class AppStrings
     {
         // 共通・ヘッダー
         ["AppTitle"] = "MonitorControl",
-        ["AutoStartToggle"] = "Start on Windows sign-in",
+        ["AutoStartToggle"] = OperatingSystem.IsMacOS() ? "Start at login" : "Start on Windows sign-in",
         ["LanguageLabel"] = "Language:",
         ["LangSystem"] = "System",
         ["LangEnglish"] = "English",
@@ -58,7 +58,9 @@ internal static class AppStrings
 
         // ステータス文言
         ["DdcStatusFormat"] = "DDC/CI Ready (Sent: {0} / Max: {1})",
-        ["WmiStatusFormat"] = "WMI Brightness Ready (Built-in: {0}%)",
+        ["WmiStatusFormat"] = OperatingSystem.IsMacOS()
+            ? "Built-in Brightness Ready ({0}%)"
+            : "WMI Brightness Ready (Built-in: {0}%)",
         ["DdcNotSupported"] = "DDC/CI not supported or no response",
         ["DdcSetFailed"] = "Failed to set DDC/CI value",
         ["DdcError"] = "DDC/CI error: {0}",
@@ -71,8 +73,12 @@ internal static class AppStrings
         ["InputSwitchError"] = "Input switch error: {0}",
 
         // 自動起動
-        ["AutoStartEnabled"] = "Enabled Windows sign-in auto-start (minimized to tray).",
-        ["AutoStartDisabled"] = "Disabled Windows sign-in auto-start.",
+        ["AutoStartEnabled"] = OperatingSystem.IsMacOS()
+            ? "Enabled auto-start at login (minimized to menu bar)."
+            : "Enabled Windows sign-in auto-start (minimized to tray).",
+        ["AutoStartDisabled"] = OperatingSystem.IsMacOS()
+            ? "Disabled auto-start at login."
+            : "Disabled Windows sign-in auto-start.",
         ["AutoStartError"] = "Failed to update auto-start setting: {0}",
 
         // フッター
@@ -141,7 +147,7 @@ internal static class AppStrings
     {
         // 共通・ヘッダー
         ["AppTitle"] = "MonitorControl",
-        ["AutoStartToggle"] = "サインイン時に自動起動",
+        ["AutoStartToggle"] = OperatingSystem.IsMacOS() ? "ログイン時に自動起動" : "サインイン時に自動起動",
         ["LanguageLabel"] = "言語:",
         ["LangSystem"] = "システム",
         ["LangEnglish"] = "English",
@@ -190,7 +196,9 @@ internal static class AppStrings
 
         // ステータス文言
         ["DdcStatusFormat"] = "DDC/CI 対応（送信値: {0} / 報告最大値: {1}）",
-        ["WmiStatusFormat"] = "WMI 輝度対応（内蔵ディスプレイ: {0}%）",
+        ["WmiStatusFormat"] = OperatingSystem.IsMacOS()
+            ? "内蔵ディスプレイ輝度対応（{0}%）"
+            : "WMI 輝度対応（内蔵ディスプレイ: {0}%）",
         ["DdcNotSupported"] = "DDC/CI 非対応または応答なし",
         ["DdcSetFailed"] = "DDC/CI 設定に失敗しました",
         ["DdcError"] = "DDC/CI エラー: {0}",
@@ -203,8 +211,12 @@ internal static class AppStrings
         ["InputSwitchError"] = "入力切替エラー: {0}",
 
         // 自動起動
-        ["AutoStartEnabled"] = "Windows サインイン時の自動起動（トレイ常駐）を有効にしました。",
-        ["AutoStartDisabled"] = "Windows サインイン時の自動起動を無効にしました。",
+        ["AutoStartEnabled"] = OperatingSystem.IsMacOS()
+            ? "ログイン時の自動起動（メニューバー常駐）を有効にしました。"
+            : "Windows サインイン時の自動起動（トレイ常駐）を有効にしました。",
+        ["AutoStartDisabled"] = OperatingSystem.IsMacOS()
+            ? "ログイン時の自動起動を無効にしました。"
+            : "Windows サインイン時の自動起動を無効にしました。",
         ["AutoStartError"] = "自動起動設定の変更に失敗しました: {0}",
 
         // フッター

@@ -3,6 +3,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 
@@ -92,6 +93,12 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
+        if (OperatingSystem.IsMacOS())
+        {
+            await ApplyMacUpdateAndRestartAsync(updateInfo, progress, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         var currentExePath = Environment.ProcessPath;
         if (string.IsNullOrWhiteSpace(currentExePath)
             || !string.Equals(Path.GetFileName(currentExePath), "MonitorControl.exe", StringComparison.OrdinalIgnoreCase))
@@ -112,14 +119,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         }
         Directory.CreateDirectory(extractDir);
 
-        progress?.Report(LocalizationService.Current.Format("UpdateDownloading", updateInfo.TagName.TrimStart('v', 'V')));
-        using (var response = await _httpClient.GetAsync(updateInfo.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false))
-        {
-            response.EnsureSuccessStatusCode();
-            await using var sourceStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            await using var fileStream = File.Create(zipPath);
-            await sourceStream.CopyToAsync(fileStream, cancellationToken).ConfigureAwait(false);
-        }
+        await DownloadUpdateZipAsync(updateInfo, zipPath, progress, cancellationToken).ConfigureAwait(false);
 
         progress?.Report(LocalizationService.Current["UpdateExtracting"]);
         ZipFile.ExtractToDirectory(zipPath, extractDir, overwriteFiles: true);
@@ -133,7 +133,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
 
         var sourceDir = Path.GetDirectoryName(extractedExe)!;
         var scriptPath = Path.Combine(workRoot, "apply_update.ps1");
-        var scriptContent = BuildUpdaterScript(Environment.ProcessId, sourceDir, installDir, currentExePath, workRoot);
+        var scriptContent = BuildWindowsUpdaterScript(Environment.ProcessId, sourceDir, installDir, currentExePath, workRoot);
         await File.WriteAllTextAsync(scriptPath, scriptContent, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), cancellationToken).ConfigureAwait(false);
 
         progress?.Report(LocalizationService.Current["UpdateRestarting"]);
@@ -147,11 +147,161 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         Process.Start(psi);
     }
 
+    private async Task ApplyMacUpdateAndRestartAsync(
+        UpdateInfo updateInfo,
+        IProgress<string>? progress,
+        CancellationToken cancellationToken)
+    {
+        var currentProcessPath = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(currentProcessPath)
+            || string.Equals(Path.GetFileNameWithoutExtension(currentProcessPath), "dotnet", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("更新対象はビルド済みの MonitorControl.app または単一実行ファイルのみ対応しています。");
+        }
+
+        var targetAppBundle = TryResolveMacAppBundlePath(currentProcessPath);
+        var workRoot = Path.Combine(Path.GetTempPath(), "MonitorControlUpdate", SanitizeFileName(updateInfo.TagName));
+        var zipPath = Path.Combine(workRoot, "update.zip");
+        var extractDir = Path.Combine(workRoot, "extracted");
+
+        if (Directory.Exists(workRoot))
+        {
+            Directory.Delete(workRoot, recursive: true);
+        }
+        Directory.CreateDirectory(extractDir);
+
+        await DownloadUpdateZipAsync(updateInfo, zipPath, progress, cancellationToken).ConfigureAwait(false);
+
+        progress?.Report(LocalizationService.Current["UpdateExtracting"]);
+        await ExtractZipWithDittoAsync(zipPath, extractDir, cancellationToken).ConfigureAwait(false);
+
+        string scriptContent;
+        if (!string.IsNullOrWhiteSpace(targetAppBundle))
+        {
+            var extractedApp = Directory.EnumerateDirectories(extractDir, "*.app", SearchOption.AllDirectories)
+                .FirstOrDefault();
+            if (extractedApp is not null)
+            {
+                scriptContent = BuildMacAppUpdaterScript(
+                    Environment.ProcessId,
+                    extractedApp,
+                    targetAppBundle,
+                    workRoot);
+            }
+            else
+            {
+                var extractedBinary = FindMacBinary(extractDir)
+                    ?? throw new InvalidDataException("更新パッケージ内に MonitorControl.app または実行ファイルが見つかりませんでした。");
+                scriptContent = BuildMacBinaryUpdaterScript(
+                    Environment.ProcessId,
+                    extractedBinary,
+                    currentProcessPath,
+                    targetAppBundle,
+                    workRoot);
+            }
+        }
+        else
+        {
+            var extractedBinary = FindMacBinary(extractDir)
+                ?? throw new InvalidDataException("更新パッケージ内に macOS 用実行ファイルが見つかりませんでした。");
+            scriptContent = BuildMacBinaryUpdaterScript(
+                Environment.ProcessId,
+                extractedBinary,
+                currentProcessPath,
+                null,
+                workRoot);
+        }
+
+        var scriptPath = Path.Combine(workRoot, "apply_update.sh");
+        await File.WriteAllTextAsync(scriptPath, scriptContent, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken)
+            .ConfigureAwait(false);
+
+        progress?.Report(LocalizationService.Current["UpdateRestarting"]);
+        var psi = new ProcessStartInfo
+        {
+            FileName = "/bin/bash",
+            Arguments = $"\"{scriptPath}\"",
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        Process.Start(psi);
+    }
+
+    private async Task DownloadUpdateZipAsync(
+        UpdateInfo updateInfo,
+        string zipPath,
+        IProgress<string>? progress,
+        CancellationToken cancellationToken)
+    {
+        progress?.Report(LocalizationService.Current.Format("UpdateDownloading", updateInfo.TagName.TrimStart('v', 'V')));
+        using var response = await _httpClient.GetAsync(updateInfo.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        await using var sourceStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        await using var fileStream = File.Create(zipPath);
+        await sourceStream.CopyToAsync(fileStream, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task ExtractZipWithDittoAsync(
+        string zipPath,
+        string extractDir,
+        CancellationToken cancellationToken)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = "/usr/bin/ditto",
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        psi.ArgumentList.Add("-xk");
+        psi.ArgumentList.Add(zipPath);
+        psi.ArgumentList.Add(extractDir);
+
+        using var process = Process.Start(psi)
+            ?? throw new InvalidOperationException("ditto プロセスの起動に失敗しました。");
+        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidDataException($"更新パッケージの展開に失敗しました (exit={process.ExitCode})。");
+        }
+    }
+
+    private static string? TryResolveMacAppBundlePath(string executablePath)
+    {
+        // *.app/Contents/MacOS/<Executable> 構造を辿って .app バンドルルートを特定する
+        var macOsDir = Path.GetDirectoryName(executablePath);
+        var contentsDir = macOsDir is not null ? Path.GetDirectoryName(macOsDir) : null;
+        var appDir = contentsDir is not null ? Path.GetDirectoryName(contentsDir) : null;
+
+        if (!string.IsNullOrWhiteSpace(macOsDir)
+            && !string.IsNullOrWhiteSpace(contentsDir)
+            && !string.IsNullOrWhiteSpace(appDir)
+            && string.Equals(Path.GetFileName(macOsDir), "MacOS", StringComparison.Ordinal)
+            && string.Equals(Path.GetFileName(contentsDir), "Contents", StringComparison.Ordinal)
+            && appDir.EndsWith(".app", StringComparison.OrdinalIgnoreCase))
+        {
+            return appDir;
+        }
+
+        return null;
+    }
+
+    private static string? FindMacBinary(string extractDir)
+    {
+        return Directory.EnumerateFiles(extractDir, "MonitorControl", SearchOption.AllDirectories)
+            .Concat(Directory.EnumerateFiles(extractDir, "MonitorControl.Mac", SearchOption.AllDirectories))
+            .FirstOrDefault();
+    }
+
     private static string? FindZipAssetUrl(JsonElement root)
     {
         if (!root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
         {
             return null;
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            return FindMacZipAssetUrl(assets);
         }
 
         string? fallbackZip = null;
@@ -166,6 +316,12 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
                 continue;
             }
 
+            if (name.Contains("osx-", StringComparison.OrdinalIgnoreCase)
+                || name.Contains("mac", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             if (name.Contains("win-x64", StringComparison.OrdinalIgnoreCase))
             {
                 return url;
@@ -175,6 +331,39 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         }
 
         return fallbackZip;
+    }
+
+    private static string? FindMacZipAssetUrl(JsonElement assets)
+    {
+        var preferredRid = RuntimeInformation.ProcessArchitecture == Architecture.Arm64
+            ? "osx-arm64"
+            : "osx-x64";
+
+        string? genericMacZip = null;
+        foreach (var asset in assets.EnumerateArray())
+        {
+            var name = asset.TryGetProperty("name", out var nameProp) ? nameProp.GetString() : null;
+            var url = asset.TryGetProperty("browser_download_url", out var urlProp) ? urlProp.GetString() : null;
+
+            if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(url)
+                || !name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (name.Contains(preferredRid, StringComparison.OrdinalIgnoreCase))
+            {
+                return url;
+            }
+
+            if (name.Contains("osx-", StringComparison.OrdinalIgnoreCase)
+                || name.Contains("mac", StringComparison.OrdinalIgnoreCase))
+            {
+                genericMacZip ??= url;
+            }
+        }
+
+        return genericMacZip;
     }
 
     private static bool TryParseVersion(string text, out Version version)
@@ -201,7 +390,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         return sb.ToString();
     }
 
-    private static string BuildUpdaterScript(
+    private static string BuildWindowsUpdaterScript(
         int targetPid,
         string sourceDir,
         string installDir,
@@ -221,6 +410,68 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
             try {
                 Remove-Item -Path '{{EscapePs(workRoot)}}' -Recurse -Force -ErrorAction SilentlyContinue
             } catch { }
+            """;
+    }
+
+    private static string EscapeBashSingleQuoted(string value)
+        => value.Replace("'", "'\"'\"'", StringComparison.Ordinal);
+
+    private static string BuildMacAppUpdaterScript(
+        int targetPid,
+        string sourceApp,
+        string targetApp,
+        string workRoot)
+    {
+        var sApp = EscapeBashSingleQuoted(sourceApp);
+        var tApp = EscapeBashSingleQuoted(targetApp);
+        var wRoot = EscapeBashSingleQuoted(workRoot);
+
+        return $$"""
+            #!/usr/bin/env bash
+            set -e
+            for _ in $(seq 1 30); do
+                if ! kill -0 {{targetPid}} 2>/dev/null; then
+                    break
+                fi
+                sleep 0.5
+            done
+            sleep 0.4
+            rm -rf '{{tApp}}'
+            /usr/bin/ditto '{{sApp}}' '{{tApp}}'
+            /usr/bin/xattr -dr com.apple.quarantine '{{tApp}}' >/dev/null 2>&1 || true
+            /usr/bin/open -n '{{tApp}}'
+            rm -rf '{{wRoot}}' >/dev/null 2>&1 || true
+            """;
+    }
+
+    private static string BuildMacBinaryUpdaterScript(
+        int targetPid,
+        string sourceBinary,
+        string targetBinary,
+        string? targetAppBundle,
+        string workRoot)
+    {
+        var sBin = EscapeBashSingleQuoted(sourceBinary);
+        var tBin = EscapeBashSingleQuoted(targetBinary);
+        var wRoot = EscapeBashSingleQuoted(workRoot);
+        var launchTarget = !string.IsNullOrWhiteSpace(targetAppBundle)
+            ? $"/usr/bin/open -n '{EscapeBashSingleQuoted(targetAppBundle)}'"
+            : $"'{tBin}' >/dev/null 2>&1 &";
+
+        return $$"""
+            #!/usr/bin/env bash
+            set -e
+            for _ in $(seq 1 30); do
+                if ! kill -0 {{targetPid}} 2>/dev/null; then
+                    break
+                fi
+                sleep 0.5
+            done
+            sleep 0.4
+            cp -f '{{sBin}}' '{{tBin}}'
+            chmod +x '{{tBin}}'
+            {{launchTarget}}
+            rm -rf '{{wRoot}}' >/dev/null 2>&1 || true
             """;
     }
 

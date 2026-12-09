@@ -48,6 +48,13 @@ public partial class MainWindow : Window
 
         PositionChanged += OnWindowGeometryChanged;
         SizeChanged += OnWindowGeometryChanged;
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty && IsVisible)
+            {
+                _ = _viewModel?.CheckForUpdateIfNeededAsync();
+            }
+        };
     }
 
     private void OnWindowGeometryChanged(object? sender, EventArgs e)
