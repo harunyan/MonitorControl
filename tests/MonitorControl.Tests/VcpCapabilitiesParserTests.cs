@@ -67,7 +67,8 @@ public sealed class VcpCapabilitiesParserTests
             overrides,
             x => Assert.Equal((0x05u, "HDMI-1"), (x.Code, x.Name)),
             x => Assert.Equal((0x06u, "HDMI-2"), (x.Code, x.Name)),
-            x => Assert.Equal((0x07u, "DisplayPort"), (x.Code, x.Name)));
+            x => Assert.Equal((0x07u, "DisplayPort"), (x.Code, x.Name)),
+            x => Assert.Equal((0x08u, "USB-C"), (x.Code, x.Name)));
     }
 
     [Fact]
