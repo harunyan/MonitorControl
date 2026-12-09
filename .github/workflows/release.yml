@@ -72,12 +72,15 @@ jobs:
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
 
       - name: Import Developer ID certificate
-        if: ${{ secrets.MACOS_CERT_P12_BASE64 != '' }}
         shell: bash
         env:
           MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
           MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
         run: |
+          if [[ -z "${MACOS_CERT_P12_BASE64}" ]]; then
+            echo "MACOS_CERT_P12_BASE64 が未設定のため証明書インポートをスキップします。"
+            exit 0
+          fi
           KEYCHAIN_PATH="${RUNNER_TEMP}/build.keychain-db"
           KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
           CERT_PATH="${RUNNER_TEMP}/cert.p12"
@@ -107,13 +110,17 @@ jobs:
             --identity "$IDENTITY"
 
       - name: Notarize and staple macOS app bundle
-        if: ${{ secrets.APPLE_API_KEY_P8_BASE64 != '' && secrets.MACOS_SIGNING_IDENTITY != '' }}
         shell: bash
         env:
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
           APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
         run: |
+          if [[ -z "${APPLE_API_KEY_P8_BASE64}" || -z "${MACOS_SIGNING_IDENTITY}" ]]; then
+            echo "公証用シークレットが未設定のため公証処理をスキップします。"
+            exit 0
+          fi
           VER="${{ steps.version.outputs.version }}"
           APP_DIR="artifacts/mac/MonitorControl.app"
           ZIP_PATH="artifacts/mac/MonitorControl-${VER}-osx-arm64.zip"
