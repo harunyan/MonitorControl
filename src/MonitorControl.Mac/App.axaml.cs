@@ -65,7 +65,6 @@ public partial class App : Application
             {
                 _mainWindow.Show();
             }
-            _ = viewModel.RefreshMonitorsAsync();
         }
 
         base.OnFrameworkInitializationCompleted();

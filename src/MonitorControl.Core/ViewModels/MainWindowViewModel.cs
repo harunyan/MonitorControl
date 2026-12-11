@@ -56,6 +56,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly IStartupService _startupService;
     private readonly IUpdateService _updateService;
     private readonly IDispatcherService _dispatcherService;
+    private readonly SemaphoreSlim _refreshGate = new(1, 1);
     private bool _isInitializingAutoStart = true;
     private bool _isInitializingLanguage = true;
     private bool _isInitializingTheme = true;
@@ -507,6 +508,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     public async Task RefreshMonitorsAsync()
     {
+        await _refreshGate.WaitAsync();
         IsLoading = true;
         StatusMessage = LocalizationService.Current["FetchingStatus"];
         var previousSelectedId = SelectedMonitor?.Id;
@@ -569,6 +571,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         finally
         {
             IsLoading = false;
+            _refreshGate.Release();
         }
     }
 

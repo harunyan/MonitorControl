@@ -42,6 +42,8 @@ public sealed class MacDdcCiService : IDdcCiService
         {
             return await Task.Run(() =>
             {
+                // 初期スキャン・再検出・スリープ復帰時は古いキャッシュを破棄して最新の IOAVService を取得する
+                InvalidateAvServiceCache(displayId);
                 var avService = ResolveAvService(displayId);
                 if (avService == 0)
                 {
@@ -105,7 +107,18 @@ public sealed class MacDdcCiService : IDdcCiService
                     return null;
                 }
 
-                return ExecuteWithRetry(() => TryReadVcp(avService, vcpCode), cancellationToken);
+                var result = ExecuteWithRetry(() => TryReadVcp(avService, vcpCode), cancellationToken);
+                if (result is null)
+                {
+                    InvalidateAvServiceCache(displayId);
+                    avService = ResolveAvService(displayId);
+                    if (avService != 0)
+                    {
+                        result = TryReadVcp(avService, vcpCode);
+                    }
+                }
+
+                return result;
             }, cancellationToken).ConfigureAwait(false);
         }
         finally
