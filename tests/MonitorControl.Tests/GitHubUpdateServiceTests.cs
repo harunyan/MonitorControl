@@ -71,6 +71,39 @@ public sealed class GitHubUpdateServiceTests
         Assert.Null(info);
     }
 
+    [Fact]
+    public async Task CheckForUpdateAsync_ReturnsNull_OnInvalidPayloadOrMissingZipOrException()
+    {
+        using (var badTag = new GitHubUpdateService(new StubHttpMessageHandler(HttpStatusCode.OK, """{"tag_name":"invalid"}""")))
+        {
+            Assert.Null(await badTag.CheckForUpdateAsync());
+        }
+
+        using (var noAssets = new GitHubUpdateService(new StubHttpMessageHandler(HttpStatusCode.OK, """{"tag_name":"v99.0.0"}""")))
+        {
+            Assert.Null(await noAssets.CheckForUpdateAsync());
+        }
+
+        using (var noZip = new GitHubUpdateService(new StubHttpMessageHandler(HttpStatusCode.OK, """{"tag_name":"v99.0.0","assets":[{"name":"readme.txt","browser_download_url":"https://example.com/r.txt"}]}""")))
+        {
+            Assert.Null(await noZip.CheckForUpdateAsync());
+        }
+
+        using (var throwing = new GitHubUpdateService(new ThrowingHttpMessageHandler()))
+        {
+            Assert.Null(await throwing.CheckForUpdateAsync());
+        }
+    }
+
+    [Fact]
+    public async Task ApplyUpdateAndRestartAsync_Throws_WhenNotBuiltExecutable()
+    {
+        using var service = new GitHubUpdateService(new StubHttpMessageHandler(HttpStatusCode.OK, "{}"));
+        var update = new UpdateInfo(new Version(99, 0, 0), "v99.0.0", "https://example.com/app.zip", "https://example.com/release");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ApplyUpdateAndRestartAsync(update));
+    }
+
     [Theory]
     [InlineData("v1.2.3-beta", true, "1.2.3")]
     [InlineData("0.6.10", true, "0.6.10")]
@@ -147,5 +180,11 @@ public sealed class GitHubUpdateServiceTests
             };
             return Task.FromResult(response);
         }
+    }
+
+    private sealed class ThrowingHttpMessageHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => throw new HttpRequestException("network offline");
     }
 }

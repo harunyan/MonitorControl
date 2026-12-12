@@ -172,6 +172,60 @@ public sealed class MainWindowViewModelTests
         Assert.Contains(ddc.Writes, w => w.VcpCode == VcpCode.Brightness && w.NewValue == 40);
     }
 
+    [Fact]
+    public async Task UpdateInstallFailureAndLanguageChange_UpdateStatusMessage()
+    {
+        var update = new FakeUpdateService
+        {
+            NextUpdate = new UpdateInfo(new Version(9, 9, 9), "v9.9.9", "https://example.com/app.zip", "https://example.com/release"),
+            ThrowOnApply = true
+        };
+        var monitorService = new FakeMonitorService([]);
+        var vm = CreateViewModel(monitorService, updateService: update);
+        await Task.Delay(30);
+
+        // AvailableUpdate が null の場合は安全に無視される
+        await vm.InstallUpdateCommand.ExecuteAsync(null);
+        vm.OpenReleasePageCommand.Execute(null);
+        Assert.False(vm.IsUpdating);
+
+        await vm.CheckForUpdateIfNeededAsync();
+        Assert.True(vm.IsUpdateAvailable);
+
+        // 言語変更時に UpdateMessage が更新される
+        vm.SelectedLanguageOption = vm.LanguageOptions.First(l => l.Language == AppLanguage.English);
+        Assert.Contains("9.9.9", vm.UpdateMessage);
+
+        // 更新適用が失敗したら IsUpdating が戻りエラーメッセージが表示される
+        await vm.InstallUpdateCommand.ExecuteAsync(null);
+        Assert.False(vm.IsUpdating);
+        Assert.Contains("apply error", vm.UpdateMessage);
+
+        LocalizationService.Current.SetLanguage(AppLanguage.System);
+    }
+
+    [Fact]
+    public async Task RefreshMonitors_HandlesException_AndOrderBoundaryGuards()
+    {
+        var monitorService = new FakeMonitorService([]) { ThrowOnGet = true };
+        var vm = CreateViewModel(monitorService);
+        await Task.Delay(40);
+
+        Assert.Contains("scan failed", vm.StatusMessage);
+
+        // モニター未選択時のガード
+        vm.SelectMonitorCommand.Execute(null);
+        await vm.MoveSelectedMonitorEarlierCommand.ExecuteAsync(null);
+        await vm.MoveSelectedMonitorLaterCommand.ExecuteAsync(null);
+
+        // 1台のみでは先頭/末尾移動が無効
+        monitorService.ThrowOnGet = false;
+        monitorService.Monitors = [CreateMonitor("MON-1", "Monitor 1", 0, 0, isPrimary: true, brightness: 50)];
+        await vm.RefreshMonitorsCommand.ExecuteAsync(null);
+        Assert.False(vm.MoveSelectedMonitorEarlierCommand.CanExecute(null));
+        Assert.False(vm.MoveSelectedMonitorLaterCommand.CanExecute(null));
+    }
+
     private static MainWindowViewModel CreateViewModel(
         FakeMonitorService monitorService,
         FakeSettingsService? settingsService = null,
@@ -235,11 +289,19 @@ public sealed class MainWindowViewModelTests
     private sealed class FakeMonitorService(IReadOnlyList<DisplayMonitorInfo> initialMonitors) : IMonitorService
     {
         public IReadOnlyList<DisplayMonitorInfo> Monitors { get; set; } = initialMonitors;
+        public bool ThrowOnGet { get; set; }
         public event EventHandler? MonitorsChanged;
         public event EventHandler? PowerResumed { add { } remove { } }
 
         public Task<IReadOnlyList<DisplayMonitorInfo>> GetMonitorsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(Monitors);
+        {
+            if (ThrowOnGet)
+            {
+                throw new InvalidOperationException("scan failed");
+            }
+
+            return Task.FromResult(Monitors);
+        }
 
         public void RaiseMonitorsChanged() => MonitorsChanged?.Invoke(this, EventArgs.Empty);
 
@@ -345,6 +407,7 @@ public sealed class MainWindowViewModelTests
         public UpdateInfo? NextUpdate { get; set; }
         public int CheckCount { get; private set; }
         public bool Applied { get; private set; }
+        public bool ThrowOnApply { get; set; }
 
         public Task<UpdateInfo?> CheckForUpdateAsync(CancellationToken cancellationToken = default)
         {
@@ -354,6 +417,11 @@ public sealed class MainWindowViewModelTests
 
         public Task ApplyUpdateAndRestartAsync(UpdateInfo updateInfo, IProgress<string>? progress = null, CancellationToken cancellationToken = default)
         {
+            if (ThrowOnApply)
+            {
+                throw new InvalidOperationException("apply error");
+            }
+
             Applied = true;
             return Task.CompletedTask;
         }

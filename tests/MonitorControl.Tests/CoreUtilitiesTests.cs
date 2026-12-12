@@ -133,4 +133,28 @@ public sealed class CoreUtilitiesTests
 
         Assert.Equal([0x1Bu, 0x0Fu, 0x11u, 0x12u], resolved.Select(x => x.Code));
     }
+
+    [Fact]
+    public void ModelsAndOptions_ExposeExpectedStringsAndDefaults()
+    {
+        var snapshot = new MonitorDdcSnapshot(
+            new VcpFeatureValue(VcpCode.Brightness, 50, 0, true),
+            null,
+            null,
+            "cap");
+        Assert.Equal(0, snapshot.Brightness!.Percentage);
+        Assert.Equal("cap", snapshot.Capabilities);
+
+        var wmiInfo = new WmiBrightnessMonitorInfo("INST", 80);
+        Assert.Equal("INST", wmiInfo.InstanceName);
+
+        var inputOpt = new InputSourceOption(0x11, "HDMI-1");
+        Assert.Contains("HDMI-1", inputOpt.ToString());
+        Assert.Contains("0x11", inputOpt.ToString());
+
+        Assert.False(string.IsNullOrEmpty(new MonitorControl.ViewModels.LanguageOption(AppLanguage.Japanese, "LangJa").ToString()));
+        Assert.False(string.IsNullOrEmpty(new MonitorControl.ViewModels.ThemeOption(AppThemeMode.Dark, "ThemeDark").ToString()));
+        Assert.False(string.IsNullOrEmpty(new MonitorControl.ViewModels.HotkeyActionOption(HotkeyActionType.ToggleHdr, "ActionToggleHdr").ToString()));
+        Assert.False(string.IsNullOrEmpty(new MonitorControl.ViewModels.BrightnessScaleOption("Scale100", 1.0, 1).ToString()));
+    }
 }
