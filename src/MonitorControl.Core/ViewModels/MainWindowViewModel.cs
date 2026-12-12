@@ -213,7 +213,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         LocalizationService.Current.LanguageChanged += OnLanguageChanged;
         _monitorService.MonitorsChanged += OnMonitorsChanged;
-        _ = RefreshMonitorsAsync();
+        _monitorService.PowerResumed += OnPowerResumed;
+        _ = RefreshMonitorsInternalAsync(restoreSavedBrightness: true);
     }
 
     partial void OnSelectedLanguageOptionChanged(LanguageOption value)
@@ -506,7 +507,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// 接続中のモニターを再検出して一覧および配置図を更新します。
     /// </summary>
     [RelayCommand]
-    public async Task RefreshMonitorsAsync()
+    public Task RefreshMonitorsAsync() => RefreshMonitorsInternalAsync(restoreSavedBrightness: false);
+
+    private async Task RefreshMonitorsInternalAsync(bool restoreSavedBrightness)
     {
         await _refreshGate.WaitAsync();
         IsLoading = true;
@@ -550,6 +553,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
                     Index = i + 1
                 };
                 Monitors.Add(vm);
+
+                if (restoreSavedBrightness)
+                {
+                    vm.RestoreSavedBrightnessIfNeeded();
+                }
             }
 
             UpdateLayout(_lastCanvasWidth, _lastCanvasHeight);
@@ -597,6 +605,16 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private void OnMonitorsChanged(object? sender, EventArgs e)
     {
         // SystemEvents は別スレッドから通知される場合があるため UI スレッドへディスパッチ
-        _dispatcherService.InvokeAsync(RefreshMonitorsAsync);
+        _dispatcherService.InvokeAsync(() => RefreshMonitorsInternalAsync(restoreSavedBrightness: true));
+    }
+
+    private void OnPowerResumed(object? sender, EventArgs e)
+    {
+        // 休止・スリープ復帰直後はパネル電源および DDC/CI 応答が不安定なため少し待機してから復元する
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(2000).ConfigureAwait(false);
+            _dispatcherService.InvokeAsync(() => RefreshMonitorsInternalAsync(restoreSavedBrightness: true));
+        });
     }
 }

@@ -96,6 +96,9 @@ public sealed class MonitorSettings
     /// <summary>輝度スケール補正倍率（標準: 1.0, 半分: 0.5, 2倍: 2.0）。</summary>
     public double BrightnessScaleMultiplier { get; set; } = 1.0;
 
+    /// <summary>最後にユーザーが設定した輝度（%）。電源復帰時の復元に利用します。</summary>
+    public double? SavedBrightness { get; set; }
+
     /// <summary>入力ソースコード (VCP 0x60) ごとのカスタム表示名。</summary>
     public Dictionary<uint, string> InputCustomNames { get; set; } = new();
 

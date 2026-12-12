@@ -20,17 +20,21 @@ public sealed class MonitorService : IMonitorService
     private bool _disposed;
 
     /// <summary>
-    /// MonitorService を初期化し、ディスプレイ構成変更イベントを購読します。
+    /// MonitorService を初期化し、ディスプレイ構成変更および電源復帰イベントを購読します。
     /// </summary>
     public MonitorService(IDdcCiService ddcCiService, IWmiBrightnessService wmiBrightnessService)
     {
         _ddcCiService = ddcCiService;
         _wmiBrightnessService = wmiBrightnessService;
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
     }
 
     /// <inheritdoc />
     public event EventHandler? MonitorsChanged;
+
+    /// <inheritdoc />
+    public event EventHandler? PowerResumed;
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<DisplayMonitorInfo>> GetMonitorsAsync(CancellationToken cancellationToken = default)
@@ -162,6 +166,14 @@ public sealed class MonitorService : IMonitorService
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
     {
         MonitorsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Resume)
+        {
+            PowerResumed?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     private static unsafe List<RawMonitorEntry> EnumerateRawMonitors()
@@ -327,6 +339,7 @@ public sealed class MonitorService : IMonitorService
 
         _disposed = true;
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
     }
 
     private sealed record DisplayTargetMetadata(string? FriendlyName, string? StableHardwareKey, string? PnpPrefix);

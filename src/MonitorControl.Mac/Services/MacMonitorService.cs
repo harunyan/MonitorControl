@@ -34,6 +34,13 @@ public sealed class MacMonitorService : IMonitorService
     public event EventHandler? MonitorsChanged;
 
     /// <inheritdoc />
+    public event EventHandler? PowerResumed
+    {
+        add { }
+        remove { }
+    }
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<DisplayMonitorInfo>> GetMonitorsAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

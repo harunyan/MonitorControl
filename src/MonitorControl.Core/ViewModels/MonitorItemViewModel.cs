@@ -508,6 +508,9 @@ public sealed partial class MonitorItemViewModel : ObservableObject
             return;
         }
 
+        var saved = _settingsService.GetOrCreateMonitorSettings(Info.Id);
+        saved.SavedBrightness = value;
+
         if (Info.IsWmiBrightnessSupported && !string.IsNullOrWhiteSpace(Info.WmiInstanceName))
         {
             var level = (byte)Math.Clamp(Math.Round(value), 0, 100);
@@ -518,6 +521,32 @@ public sealed partial class MonitorItemViewModel : ObservableObject
         var effectiveMax = Math.Max(1.0, ReportedMaxBrightness * SelectedScaleOption.Multiplier);
         var rawValue = (uint)Math.Clamp(Math.Round(value / 100.0 * effectiveMax), 0, ReportedMaxBrightness);
         _ = SendVcpAsync(VcpCode.Brightness, rawValue, updateBrightnessStatus: true);
+    }
+
+    /// <summary>
+    /// 保存済みの輝度設定が存在し、現在のモニター読み取り値と異なる場合に元の輝度を復元します。
+    /// </summary>
+    public bool RestoreSavedBrightnessIfNeeded()
+    {
+        if (!IsBrightnessSupported)
+        {
+            return false;
+        }
+
+        var saved = _settingsService.GetOrCreateMonitorSettings(Info.Id);
+        if (saved.SavedBrightness is not { } targetBrightness)
+        {
+            return false;
+        }
+
+        var clamped = Math.Clamp(targetBrightness, 0.0, 100.0);
+        if (Math.Abs(Brightness - clamped) < 0.5)
+        {
+            return false;
+        }
+
+        Brightness = clamped;
+        return true;
     }
 
     private async Task SendWmiBrightnessAsync(byte level)
@@ -533,6 +562,7 @@ public sealed partial class MonitorItemViewModel : ObservableObject
             {
                 Info.Brightness = Info.Brightness with { CurrentValue = level };
                 StatusText = LocalizationService.Current.Format("WmiStatusFormat", level);
+                await _settingsService.SaveAsync();
             }
             else
             {
@@ -574,6 +604,7 @@ public sealed partial class MonitorItemViewModel : ObservableObject
                 {
                     Info.Brightness = Info.Brightness with { CurrentValue = rawValue };
                     StatusText = FormatStatusText(rawValue, ReportedMaxBrightness);
+                    await _settingsService.SaveAsync();
                 }
                 else if (vcpCode == VcpCode.Contrast && Info.Contrast is not null)
                 {

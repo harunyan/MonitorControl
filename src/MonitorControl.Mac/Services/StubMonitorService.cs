@@ -15,6 +15,13 @@ public sealed class StubMonitorService : IMonitorService
     }
 
     /// <inheritdoc />
+    public event EventHandler? PowerResumed
+    {
+        add { }
+        remove { }
+    }
+
+    /// <inheritdoc />
     public Task<IReadOnlyList<DisplayMonitorInfo>> GetMonitorsAsync(CancellationToken cancellationToken = default)
     {
         IReadOnlyList<DisplayMonitorInfo> monitors =
