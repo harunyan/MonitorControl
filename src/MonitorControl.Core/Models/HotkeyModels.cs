@@ -24,7 +24,10 @@ public enum HotkeyActionType
     CycleInput,
 
     /// <summary>HDR の ON / OFF を切り替える。</summary>
-    ToggleHdr
+    ToggleHdr,
+
+    /// <summary>すべてのディスプレイを省電力モード（画面 OFF）にする。</summary>
+    TurnOffDisplays
 }
 
 /// <summary>

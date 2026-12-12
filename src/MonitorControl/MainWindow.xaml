@@ -145,11 +145,29 @@
                         </ui:Button>
                     </StackPanel>
 
-                    <ui:Button Grid.Column="2"
-                               Content="{Binding [RefreshButton], Source={x:Static svc:LocalizationService.Current}}"
-                               Icon="{ui:SymbolIcon ArrowClockwise24}"
-                               Command="{Binding RefreshMonitorsCommand}"
-                               VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <ui:Button Content="{Binding [TurnOffDisplaysButton], Source={x:Static svc:LocalizationService.Current}}"
+                                   ToolTip="{Binding [TurnOffDisplaysTooltip], Source={x:Static svc:LocalizationService.Current}}"
+                                   Icon="{ui:SymbolIcon Power24}"
+                                   Command="{Binding TurnOffDisplaysCommand}"
+                                   Margin="0,0,8,0"
+                                   VerticalAlignment="Center">
+                            <ui:Button.Style>
+                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsDisplayPowerOffSupported}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:Button.Style>
+                        </ui:Button>
+                        <ui:Button Content="{Binding [RefreshButton], Source={x:Static svc:LocalizationService.Current}}"
+                                   Icon="{ui:SymbolIcon ArrowClockwise24}"
+                                   Command="{Binding RefreshMonitorsCommand}"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
                 </Grid>
             </Grid>
 

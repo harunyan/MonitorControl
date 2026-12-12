@@ -80,6 +80,7 @@ public partial class App : Application
         services.AddSingleton<IDdcCiService, MacDdcCiService>();
         services.AddSingleton<IWmiBrightnessService, MacDisplayBrightnessService>();
         services.AddSingleton<IHdrService, StubHdrService>();
+        services.AddSingleton<IDisplayPowerService, StubDisplayPowerService>();
         services.AddSingleton<IMonitorService, MacMonitorService>();
         services.AddSingleton<IHotkeyService, MacHotkeyService>();
         services.AddSingleton<IOsdService, AvaloniaOsdService>();

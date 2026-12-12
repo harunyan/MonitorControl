@@ -57,6 +57,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly IUpdateService _updateService;
     private readonly IDispatcherService _dispatcherService;
     private readonly IHdrService? _hdrService;
+    private readonly IDisplayPowerService? _displayPowerService;
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
     private bool _isInitializingAutoStart = true;
     private bool _isInitializingLanguage = true;
@@ -177,6 +178,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public string AppVersion { get; } = $"v{AppVersionProvider.GetVersion()}";
 
     /// <summary>
+    /// 全ディスプレイ一括の画面 OFF 機能が利用可能かどうか。
+    /// </summary>
+    public bool IsDisplayPowerOffSupported => _displayPowerService?.IsSupported == true;
+
+    /// <summary>
     /// MainWindowViewModel を初期化します。
     /// </summary>
     public MainWindowViewModel(
@@ -189,7 +195,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IUpdateService updateService,
         IDispatcherService dispatcherService,
         HotkeySettingsViewModel hotkeySettings,
-        IHdrService? hdrService = null)
+        IHdrService? hdrService = null,
+        IDisplayPowerService? displayPowerService = null)
     {
         _monitorService = monitorService;
         _ddcCiService = ddcCiService;
@@ -200,6 +207,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _updateService = updateService;
         _dispatcherService = dispatcherService;
         _hdrService = hdrService;
+        _displayPowerService = displayPowerService;
         HotkeySettings = hotkeySettings;
 
         _statusMessage = LocalizationService.Current["DetectingStatus"];
@@ -332,6 +340,18 @@ public sealed partial class MainWindowViewModel : ObservableObject
         finally
         {
             _isCheckingUpdate = false;
+        }
+    }
+
+    /// <summary>
+    /// すべてのディスプレイを省電力モード（画面 OFF）へ移行します。
+    /// </summary>
+    [RelayCommand]
+    private async Task TurnOffDisplaysAsync()
+    {
+        if (_displayPowerService is { IsSupported: true })
+        {
+            await _displayPowerService.TurnOffDisplaysAsync();
         }
     }
 

@@ -82,6 +82,7 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
     private readonly ISettingsService _settingsService;
     private readonly IOsdService _osdService;
     private readonly IDispatcherService _dispatcherService;
+    private readonly IDisplayPowerService? _displayPowerService;
     private IReadOnlyList<MonitorItemViewModel> _availableMonitors = [];
 
     [ObservableProperty]
@@ -117,7 +118,8 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
         new(HotkeyActionType.ContrastDown, "ActionContrastDown"),
         new(HotkeyActionType.SwitchInput, "ActionSwitchInput"),
         new(HotkeyActionType.CycleInput, "ActionCycleInput"),
-        new(HotkeyActionType.ToggleHdr, "ActionToggleHdr")
+        new(HotkeyActionType.ToggleHdr, "ActionToggleHdr"),
+        new(HotkeyActionType.TurnOffDisplays, "ActionTurnOffDisplays")
     ];
 
     /// <summary>輝度・コントラスト増減幅の選択肢（%）。</summary>
@@ -159,12 +161,14 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
         IHotkeyService hotkeyService,
         ISettingsService settingsService,
         IOsdService osdService,
-        IDispatcherService dispatcherService)
+        IDispatcherService dispatcherService,
+        IDisplayPowerService? displayPowerService = null)
     {
         _hotkeyService = hotkeyService;
         _settingsService = settingsService;
         _osdService = osdService;
         _dispatcherService = dispatcherService;
+        _displayPowerService = displayPowerService;
 
         _selectedActionOption = ActionOptions[0];
         _statusMessage = LocalizationService.Current["HotkeyPromptPressKey"];
@@ -276,7 +280,9 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
             VirtualKey = CapturedVirtualKey,
             KeyDisplayText = CapturedKeyText,
             Action = SelectedActionOption.Action,
-            TargetMonitorId = SelectedTargetOption?.MonitorId,
+            TargetMonitorId = SelectedActionOption.Action == HotkeyActionType.TurnOffDisplays
+                ? null
+                : SelectedTargetOption?.MonitorId,
             StepPercent = SelectedStepPercent,
             TargetInputCode = IsSingleMonitorSwitchInput ? SelectedInputOption?.Code : null,
             TargetInputsByMonitor = targetMap,
@@ -410,6 +416,16 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
 
     private async Task ExecuteHotkeyAsync(HotkeyBinding binding)
     {
+        if (binding.Action == HotkeyActionType.TurnOffDisplays)
+        {
+            if (_displayPowerService is { IsSupported: true })
+            {
+                await _displayPowerService.TurnOffDisplaysAsync();
+            }
+
+            return;
+        }
+
         var isBrightnessAction = binding.Action is HotkeyActionType.BrightnessUp or HotkeyActionType.BrightnessDown;
         var isHdrAction = binding.Action == HotkeyActionType.ToggleHdr;
 
@@ -604,6 +620,7 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
             HotkeyActionType.SwitchInput => FormatSwitchInputAction(binding),
             HotkeyActionType.CycleInput => LocalizationService.Current["ActionCycleInput"],
             HotkeyActionType.ToggleHdr => LocalizationService.Current["ActionToggleHdr"],
+            HotkeyActionType.TurnOffDisplays => LocalizationService.Current["ActionTurnOffDisplays"],
             _ => binding.Action.ToString()
         };
     }
