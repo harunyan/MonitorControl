@@ -41,6 +41,12 @@ public sealed class DisplayMonitorInfo
     /// <summary>WMI (WmiMonitorBrightness) のインスタンス名。</summary>
     public string? WmiInstanceName { get; set; }
 
+    /// <summary>OS 上で HDR 切り替えに対応しているかどうか。</summary>
+    public bool IsHdrSupported { get; set; }
+
+    /// <summary>現在 HDR が有効になっているかどうか。</summary>
+    public bool IsHdrEnabled { get; set; }
+
     /// <summary>現在取得されている輝度（0〜100% 目安、または生値）。</summary>
     public VcpFeatureValue? Brightness { get; set; }
 

@@ -21,7 +21,10 @@ public enum HotkeyActionType
     SwitchInput,
 
     /// <summary>次の入力ソースへ順番に切り替える。</summary>
-    CycleInput
+    CycleInput,
+
+    /// <summary>HDR の ON / OFF を切り替える。</summary>
+    ToggleHdr
 }
 
 /// <summary>

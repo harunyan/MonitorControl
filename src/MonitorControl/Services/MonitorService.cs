@@ -76,7 +76,9 @@ public sealed class MonitorService : IMonitorService
                 MonitorHandle = raw.MonitorHandle,
                 PhysicalMonitorIndex = raw.PhysicalIndex,
                 Bounds = raw.Bounds,
-                IsPrimary = raw.IsPrimary
+                IsPrimary = raw.IsPrimary,
+                IsHdrSupported = raw.IsHdrSupported,
+                IsHdrEnabled = raw.IsHdrEnabled
             };
 
             // 単一の物理モニターセッションで輝度・コントラスト・入力ソース・Capabilities をまとめて取得する
@@ -201,7 +203,9 @@ public sealed class MonitorService : IMonitorService
                         (nint)hMonitor.Value,
                         0,
                         bounds,
-                        isPrimary));
+                        isPrimary,
+                        meta?.IsHdrSupported ?? false,
+                        meta?.IsHdrEnabled ?? false));
                     return true;
                 }
 
@@ -221,7 +225,9 @@ public sealed class MonitorService : IMonitorService
                         (nint)hMonitor.Value,
                         i,
                         bounds,
-                        isPrimary));
+                        isPrimary,
+                        meta?.IsHdrSupported ?? false,
+                        meta?.IsHdrEnabled ?? false));
                 }
 
                 return true;
@@ -302,10 +308,21 @@ public sealed class MonitorService : IMonitorService
             var devicePath = targetName.monitorDevicePath.ToString().TrimEnd('\0');
             var stableKey = WindowsEdidReader.TryGetStableHardwareKey(devicePath);
             var pnpPrefix = EdidParser.TryExtractPnpPrefix(devicePath);
+            WindowsHdrService.TryGetHdrInfo(
+                path.targetInfo.adapterId.LowPart,
+                path.targetInfo.adapterId.HighPart,
+                path.targetInfo.id,
+                out var isHdrSupported,
+                out var isHdrEnabled);
 
             if (!string.IsNullOrWhiteSpace(gdiDeviceName))
             {
-                map[gdiDeviceName] = new DisplayTargetMetadata(friendlyName, stableKey, pnpPrefix);
+                map[gdiDeviceName] = new DisplayTargetMetadata(
+                    friendlyName,
+                    stableKey,
+                    pnpPrefix,
+                    isHdrSupported,
+                    isHdrEnabled);
             }
         }
 
@@ -325,7 +342,12 @@ public sealed class MonitorService : IMonitorService
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
     }
 
-    private sealed record DisplayTargetMetadata(string? FriendlyName, string? StableHardwareKey, string? PnpPrefix);
+    private sealed record DisplayTargetMetadata(
+        string? FriendlyName,
+        string? StableHardwareKey,
+        string? PnpPrefix,
+        bool IsHdrSupported,
+        bool IsHdrEnabled);
 
     private sealed record RawMonitorEntry(
         string DeviceName,
@@ -336,5 +358,7 @@ public sealed class MonitorService : IMonitorService
         nint MonitorHandle,
         uint PhysicalIndex,
         MonitorBounds Bounds,
-        bool IsPrimary);
+        bool IsPrimary,
+        bool IsHdrSupported,
+        bool IsHdrEnabled);
 }

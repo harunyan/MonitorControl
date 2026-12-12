@@ -56,6 +56,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly IStartupService _startupService;
     private readonly IUpdateService _updateService;
     private readonly IDispatcherService _dispatcherService;
+    private readonly IHdrService? _hdrService;
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
     private bool _isInitializingAutoStart = true;
     private bool _isInitializingLanguage = true;
@@ -187,7 +188,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IStartupService startupService,
         IUpdateService updateService,
         IDispatcherService dispatcherService,
-        HotkeySettingsViewModel hotkeySettings)
+        HotkeySettingsViewModel hotkeySettings,
+        IHdrService? hdrService = null)
     {
         _monitorService = monitorService;
         _ddcCiService = ddcCiService;
@@ -197,6 +199,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _startupService = startupService;
         _updateService = updateService;
         _dispatcherService = dispatcherService;
+        _hdrService = hdrService;
         HotkeySettings = hotkeySettings;
 
         _statusMessage = LocalizationService.Current["DetectingStatus"];
@@ -548,7 +551,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
                     ordered[i].Info,
                     _ddcCiService,
                     _wmiBrightnessService,
-                    _settingsService)
+                    _settingsService,
+                    _hdrService)
                 {
                     Index = i + 1
                 };

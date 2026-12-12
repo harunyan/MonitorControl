@@ -35,8 +35,10 @@ public sealed partial class MonitorItemViewModel : ObservableObject
     private readonly IDdcCiService _ddcCiService;
     private readonly IWmiBrightnessService _wmiBrightnessService;
     private readonly ISettingsService _settingsService;
+    private readonly IHdrService? _hdrService;
     private bool _isInitializing = true;
     private bool _isSyncingInputSelection;
+    private bool _isRevertingHdr;
     private uint? _currentInputCode;
 
     [ObservableProperty]
@@ -78,6 +80,9 @@ public sealed partial class MonitorItemViewModel : ObservableObject
     [ObservableProperty]
     private InputSourceItemViewModel? _selectedInputSource;
 
+    [ObservableProperty]
+    private bool _isHdrEnabled;
+
     /// <summary>
     /// 選択可能な輝度スケール補正オプション一覧。
     /// </summary>
@@ -100,13 +105,16 @@ public sealed partial class MonitorItemViewModel : ObservableObject
         DisplayMonitorInfo info,
         IDdcCiService ddcCiService,
         IWmiBrightnessService wmiBrightnessService,
-        ISettingsService settingsService)
+        ISettingsService settingsService,
+        IHdrService? hdrService = null)
     {
         Info = info;
         _ddcCiService = ddcCiService;
         _wmiBrightnessService = wmiBrightnessService;
         _settingsService = settingsService;
+        _hdrService = hdrService;
         _index = info.Index;
+        _isHdrEnabled = info.IsHdrEnabled;
 
         var saved = _settingsService.GetOrCreateMonitorSettings(info.Id);
 
@@ -246,6 +254,9 @@ public sealed partial class MonitorItemViewModel : ObservableObject
 
     /// <summary>DDC/CI によるコントラスト制御が有効かどうか。</summary>
     public bool IsContrastSupported => Info.IsDdcSupported && Info.Contrast is not null;
+
+    /// <summary>OS 上で HDR ON/OFF 切り替えに対応しているかどうか。</summary>
+    public bool IsHdrSupported => Info.IsHdrSupported && _hdrService is not null;
 
     /// <summary>入力ソースが 2 つ以上あり切り替え可能かどうか。</summary>
     public bool CanSwitchInput => IsDdcSupported && InputSources.Count > 1;
@@ -620,6 +631,78 @@ public sealed partial class MonitorItemViewModel : ObservableObject
         {
             StatusText = LocalizationService.Current.Format("DdcError", ex.Message);
         }
+    }
+
+    partial void OnIsHdrEnabledChanged(bool value)
+    {
+        if (_isInitializing || _isRevertingHdr || !IsHdrSupported)
+        {
+            return;
+        }
+
+        _ = ApplyHdrEnabledAsync(value);
+    }
+
+    /// <summary>
+    /// 指定された HDR 状態（ON/OFF）を OS へ適用します。
+    /// </summary>
+    public async Task<bool> SetHdrEnabledAsync(bool enable)
+    {
+        if (!IsHdrSupported || _hdrService is null)
+        {
+            return false;
+        }
+
+        var success = await ApplyHdrEnabledCoreAsync(enable).ConfigureAwait(true);
+        if (success && IsHdrEnabled != enable)
+        {
+            _isRevertingHdr = true;
+            IsHdrEnabled = enable;
+            _isRevertingHdr = false;
+        }
+
+        return success;
+    }
+
+    private async Task ApplyHdrEnabledAsync(bool enable)
+    {
+        await ApplyHdrEnabledCoreAsync(enable).ConfigureAwait(true);
+    }
+
+    private async Task<bool> ApplyHdrEnabledCoreAsync(bool enable)
+    {
+        if (_hdrService is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            var success = await _hdrService.SetHdrEnabledAsync(Info.DeviceName, enable).ConfigureAwait(true);
+            if (success)
+            {
+                Info.IsHdrEnabled = enable;
+                StatusText = LocalizationService.Current[enable ? "HdrOn" : "HdrOff"];
+                return true;
+            }
+
+            RevertHdrState(!enable, LocalizationService.Current["HdrSetFailed"]);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            RevertHdrState(!enable, LocalizationService.Current.Format("HdrError", ex.Message));
+            return false;
+        }
+    }
+
+    private void RevertHdrState(bool previousValue, string message)
+    {
+        _isRevertingHdr = true;
+        IsHdrEnabled = previousValue;
+        _isRevertingHdr = false;
+        Info.IsHdrEnabled = previousValue;
+        StatusText = message;
     }
 
     private static string FormatStatusText(uint currentRaw, uint reportedMax) =>

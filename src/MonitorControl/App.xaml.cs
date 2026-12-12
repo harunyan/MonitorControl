@@ -43,6 +43,7 @@ public partial class App : Application
         services.AddSingleton<IDispatcherService, WpfDispatcherService>();
         services.AddSingleton<IDdcCiService, DdcCiService>();
         services.AddSingleton<IWmiBrightnessService, WmiBrightnessService>();
+        services.AddSingleton<IHdrService, WindowsHdrService>();
         services.AddSingleton<IMonitorService, MonitorService>();
         services.AddSingleton<IHotkeyService, HotkeyService>();
         services.AddSingleton<OsdWindow>();

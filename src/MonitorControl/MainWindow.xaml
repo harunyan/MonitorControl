@@ -552,16 +552,40 @@
                                           HorizontalAlignment="Right" />
                             <StackPanel Orientation="Horizontal"
                                         HorizontalAlignment="Right"
-                                        Margin="0,6,0,0"
-                                        IsEnabled="{Binding IsDdcSupported}">
-                                <ui:TextBlock Text="{Binding [ScaleCorrectionLabel], Source={x:Static svc:LocalizationService.Current}}"
-                                              Foreground="{DynamicResource AppSecondaryTextBrush}"
-                                              VerticalAlignment="Center"
-                                              Margin="0,0,8,0" />
-                                <ComboBox ItemsSource="{Binding ScaleOptions}"
-                                          SelectedItem="{Binding SelectedScaleOption, Mode=TwoWay}"
-                                          DisplayMemberPath="Label"
-                                          MinWidth="240" />
+                                        Margin="0,6,0,0">
+                                <!-- モニター個別 HDR 切り替えスイッチ -->
+                                <StackPanel Orientation="Horizontal"
+                                            VerticalAlignment="Center"
+                                            Margin="0,0,16,0">
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsHdrSupported}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+                                    <ui:TextBlock Text="{Binding [HdrLabel], Source={x:Static svc:LocalizationService.Current}}"
+                                                  Foreground="{DynamicResource AppSecondaryTextBrush}"
+                                                  VerticalAlignment="Center"
+                                                  Margin="0,0,6,0" />
+                                    <ui:ToggleSwitch IsChecked="{Binding IsHdrEnabled, Mode=TwoWay}"
+                                                     VerticalAlignment="Center" />
+                                </StackPanel>
+
+                                <StackPanel Orientation="Horizontal"
+                                            IsEnabled="{Binding IsDdcSupported}">
+                                    <ui:TextBlock Text="{Binding [ScaleCorrectionLabel], Source={x:Static svc:LocalizationService.Current}}"
+                                                  Foreground="{DynamicResource AppSecondaryTextBrush}"
+                                                  VerticalAlignment="Center"
+                                                  Margin="0,0,8,0" />
+                                    <ComboBox ItemsSource="{Binding ScaleOptions}"
+                                              SelectedItem="{Binding SelectedScaleOption, Mode=TwoWay}"
+                                              DisplayMemberPath="Label"
+                                              MinWidth="240" />
+                                </StackPanel>
                             </StackPanel>
                         </StackPanel>
                     </Grid>

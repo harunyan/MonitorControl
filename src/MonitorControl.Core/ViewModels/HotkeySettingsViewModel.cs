@@ -116,7 +116,8 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
         new(HotkeyActionType.ContrastUp, "ActionContrastUp"),
         new(HotkeyActionType.ContrastDown, "ActionContrastDown"),
         new(HotkeyActionType.SwitchInput, "ActionSwitchInput"),
-        new(HotkeyActionType.CycleInput, "ActionCycleInput")
+        new(HotkeyActionType.CycleInput, "ActionCycleInput"),
+        new(HotkeyActionType.ToggleHdr, "ActionToggleHdr")
     ];
 
     /// <summary>輝度・コントラスト増減幅の選択肢（%）。</summary>
@@ -410,10 +411,11 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
     private async Task ExecuteHotkeyAsync(HotkeyBinding binding)
     {
         var isBrightnessAction = binding.Action is HotkeyActionType.BrightnessUp or HotkeyActionType.BrightnessDown;
+        var isHdrAction = binding.Action == HotkeyActionType.ToggleHdr;
 
         var targets = string.IsNullOrEmpty(binding.TargetMonitorId)
-            ? _availableMonitors.Where(m => isBrightnessAction ? m.IsBrightnessSupported : m.IsDdcSupported).ToList()
-            : _availableMonitors.Where(m => m.Id == binding.TargetMonitorId && (isBrightnessAction ? m.IsBrightnessSupported : m.IsDdcSupported)).ToList();
+            ? _availableMonitors.Where(m => isHdrAction ? m.IsHdrSupported : (isBrightnessAction ? m.IsBrightnessSupported : m.IsDdcSupported)).ToList()
+            : _availableMonitors.Where(m => m.Id == binding.TargetMonitorId && (isHdrAction ? m.IsHdrSupported : (isBrightnessAction ? m.IsBrightnessSupported : m.IsDdcSupported))).ToList();
 
         if (targets.Count == 0)
         {
@@ -439,6 +441,32 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
             case HotkeyActionType.CycleInput:
                 await CycleInputAsync(targets);
                 break;
+
+            case HotkeyActionType.ToggleHdr:
+                await ToggleHdrAsync(targets);
+                break;
+        }
+    }
+
+    private async Task ToggleHdrAsync(IReadOnlyList<MonitorItemViewModel> targets)
+    {
+        var anyEnabled = targets.Any(m => m.IsHdrEnabled);
+        var nextState = !anyEnabled;
+        var succeeded = false;
+
+        foreach (var monitor in targets)
+        {
+            if (await monitor.SetHdrEnabledAsync(nextState))
+            {
+                succeeded = true;
+            }
+        }
+
+        if (succeeded)
+        {
+            var osdTarget = targets.FirstOrDefault(m => m.IsPrimary) ?? targets[0];
+            var monitorLabel = targets.Count > 1 ? LocalizationService.Current["OsdAllMonitors"] : osdTarget.FriendlyName;
+            _osdService.ShowInputSwitch(monitorLabel, LocalizationService.Current[nextState ? "HdrOn" : "HdrOff"], osdTarget.Info.Bounds);
         }
     }
 
@@ -575,6 +603,7 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
             HotkeyActionType.ContrastDown => LocalizationService.Current.Format("ActionFormatContrastDown", binding.StepPercent),
             HotkeyActionType.SwitchInput => FormatSwitchInputAction(binding),
             HotkeyActionType.CycleInput => LocalizationService.Current["ActionCycleInput"],
+            HotkeyActionType.ToggleHdr => LocalizationService.Current["ActionToggleHdr"],
             _ => binding.Action.ToString()
         };
     }
