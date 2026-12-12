@@ -110,17 +110,28 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
     private string _statusMessage = string.Empty;
 
     /// <summary>選択可能なアクション一覧。</summary>
-    public IReadOnlyList<HotkeyActionOption> ActionOptions { get; } =
-    [
-        new(HotkeyActionType.BrightnessUp, "ActionBrightnessUp"),
-        new(HotkeyActionType.BrightnessDown, "ActionBrightnessDown"),
-        new(HotkeyActionType.ContrastUp, "ActionContrastUp"),
-        new(HotkeyActionType.ContrastDown, "ActionContrastDown"),
-        new(HotkeyActionType.SwitchInput, "ActionSwitchInput"),
-        new(HotkeyActionType.CycleInput, "ActionCycleInput"),
-        new(HotkeyActionType.ToggleHdr, "ActionToggleHdr"),
-        new(HotkeyActionType.TurnOffDisplays, "ActionTurnOffDisplays")
-    ];
+    public IReadOnlyList<HotkeyActionOption> ActionOptions { get; } = BuildActionOptions();
+
+    private static IReadOnlyList<HotkeyActionOption> BuildActionOptions()
+    {
+        var list = new List<HotkeyActionOption>
+        {
+            new(HotkeyActionType.BrightnessUp, "ActionBrightnessUp"),
+            new(HotkeyActionType.BrightnessDown, "ActionBrightnessDown"),
+            new(HotkeyActionType.ContrastUp, "ActionContrastUp"),
+            new(HotkeyActionType.ContrastDown, "ActionContrastDown"),
+            new(HotkeyActionType.SwitchInput, "ActionSwitchInput"),
+            new(HotkeyActionType.CycleInput, "ActionCycleInput")
+        };
+
+        if (!OperatingSystem.IsMacOS())
+        {
+            list.Add(new(HotkeyActionType.ToggleHdr, "ActionToggleHdr"));
+        }
+
+        list.Add(new(HotkeyActionType.TurnOffDisplays, "ActionTurnOffDisplays"));
+        return list;
+    }
 
     /// <summary>輝度・コントラスト増減幅の選択肢（%）。</summary>
     public IReadOnlyList<int> StepOptions { get; } = [1, 2, 5, 10, 20];
