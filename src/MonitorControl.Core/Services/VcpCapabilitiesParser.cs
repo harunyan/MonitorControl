@@ -80,6 +80,31 @@ public static partial class VcpCapabilitiesParser
     }
 
     /// <summary>
+    /// 機種別の上書き定義または Capabilities 文字列から、モニターが対応する入力ソース一覧を解決します。
+    /// </summary>
+    public static IReadOnlyList<InputSourceOption> ResolveSupportedInputSources(
+        DisplayMonitorInfo info,
+        string? capabilities)
+    {
+        if (TryGetMonitorInputOverrides(info.Id, info.FriendlyName, out var overriddenInputs))
+        {
+            return overriddenInputs;
+        }
+
+        var parsedInputs = ParseInputSources(capabilities).ToList();
+        if (info.InputSource is not null
+            && parsedInputs.All(opt => opt.Code != info.InputSource.CurrentValue))
+        {
+            var currentCode = info.InputSource.CurrentValue;
+            parsedInputs.Insert(0, new InputSourceOption(
+                currentCode,
+                GetInputSourceName(currentCode)));
+        }
+
+        return parsedInputs;
+    }
+
+    /// <summary>
     /// Capabilities 文字列から VCP 0x60（入力ソース）の対応値一覧を抽出します。
     /// </summary>
     public static IReadOnlyList<InputSourceOption> ParseInputSources(string? capabilities)

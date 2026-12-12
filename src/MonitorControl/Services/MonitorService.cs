@@ -93,24 +93,7 @@ public sealed class MonitorService : IMonitorService
                 info.InputSource = snapshot.InputSource;
                 info.RawCapabilities = snapshot.Capabilities;
 
-                if (VcpCapabilitiesParser.TryGetMonitorInputOverrides(info.Id, info.FriendlyName, out var overriddenInputs))
-                {
-                    info.SupportedInputSources = overriddenInputs;
-                }
-                else
-                {
-                    var parsedInputs = VcpCapabilitiesParser.ParseInputSources(snapshot.Capabilities).ToList();
-                    if (info.InputSource is not null
-                        && parsedInputs.All(opt => opt.Code != info.InputSource.CurrentValue))
-                    {
-                        var currentCode = info.InputSource.CurrentValue;
-                        parsedInputs.Insert(0, new InputSourceOption(
-                            currentCode,
-                            VcpCapabilitiesParser.GetInputSourceName(currentCode)));
-                    }
-
-                    info.SupportedInputSources = parsedInputs;
-                }
+                info.SupportedInputSources = VcpCapabilitiesParser.ResolveSupportedInputSources(info, snapshot.Capabilities);
             }
             else
             {

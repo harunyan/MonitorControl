@@ -23,7 +23,7 @@ public sealed class MacDdcCiService : IDdcCiService
     private static readonly TimeSpan DefaultDebounceDelay = TimeSpan.FromMilliseconds(50);
 
     private readonly ConcurrentDictionary<uint, SemaphoreSlim> _monitorLocks = new();
-    private readonly ConcurrentDictionary<string, DebounceState> _debounceStates = new();
+    private readonly DebouncedExecutor _debouncer = new();
     private readonly ConcurrentDictionary<uint, nint> _avServiceCache = new();
     private bool _disposed;
 
@@ -50,9 +50,11 @@ public sealed class MacDdcCiService : IDdcCiService
                     return new MonitorDdcSnapshot(null, null, null, null);
                 }
 
-                var brightness = ExecuteWithRetry(
+                var brightness = DdcRetryHelper.Execute(
                     () => TryReadVcp(avService, VcpCode.Brightness),
-                    cancellationToken);
+                    cancellationToken,
+                    MaxRetryCount,
+                    RetryDelay);
 
                 if (brightness is null)
                 {
@@ -60,17 +62,21 @@ public sealed class MacDdcCiService : IDdcCiService
                 }
 
                 Thread.Sleep(30);
-                var contrast = ExecuteWithRetry(
+                var contrast = DdcRetryHelper.Execute(
                     () => TryReadVcp(avService, VcpCode.Contrast),
-                    cancellationToken);
+                    cancellationToken,
+                    MaxRetryCount,
+                    RetryDelay);
 
                 Thread.Sleep(30);
-                var inputSource = ExecuteWithRetry(
+                var inputSource = DdcRetryHelper.Execute(
                     () => TryReadVcp(avService, VcpCode.InputSource),
-                    cancellationToken);
+                    cancellationToken,
+                    MaxRetryCount,
+                    RetryDelay);
 
                 Thread.Sleep(150);
-                var capabilities = ExecuteWithRetry(
+                var capabilities = DdcRetryHelper.Execute(
                     () => TryReadCapabilities(avService),
                     cancellationToken,
                     maxRetryCount: 5,
@@ -107,7 +113,11 @@ public sealed class MacDdcCiService : IDdcCiService
                     return null;
                 }
 
-                var result = ExecuteWithRetry(() => TryReadVcp(avService, vcpCode), cancellationToken);
+                var result = DdcRetryHelper.Execute(
+                    () => TryReadVcp(avService, vcpCode),
+                    cancellationToken,
+                    MaxRetryCount,
+                    RetryDelay);
                 if (result is null)
                 {
                     InvalidateAvServiceCache(displayId);
@@ -150,7 +160,11 @@ public sealed class MacDdcCiService : IDdcCiService
                     return false;
                 }
 
-                var ok = ExecuteWithRetry(() => TryWriteVcp(avService, vcpCode, newValue), cancellationToken);
+                var ok = DdcRetryHelper.Execute(
+                    () => TryWriteVcp(avService, vcpCode, newValue),
+                    cancellationToken,
+                    MaxRetryCount,
+                    RetryDelay);
                 if (!ok)
                 {
                     // 通信失敗時はスリープ復帰等によるハンドル陳腐化の可能性があるためキャッシュを破棄して再試行
@@ -172,7 +186,7 @@ public sealed class MacDdcCiService : IDdcCiService
     }
 
     /// <inheritdoc />
-    public async Task<bool> SetVcpFeatureDebouncedAsync(
+    public Task<bool> SetVcpFeatureDebouncedAsync(
         string monitorId,
         nint monitorHandle,
         uint physicalMonitorIndex,
@@ -184,24 +198,11 @@ public sealed class MacDdcCiService : IDdcCiService
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         var debounceKey = $"{monitorId}:{vcpCode:X2}";
-        var state = _debounceStates.GetOrAdd(debounceKey, _ => new DebounceState());
-        var linkedCts = state.ResetAndCreateTokenSource(cancellationToken);
-
-        try
-        {
-            await Task.Delay(delay ?? DefaultDebounceDelay, linkedCts.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            return true;
-        }
-
-        return await SetVcpFeatureAsync(
-            monitorHandle,
-            physicalMonitorIndex,
-            vcpCode,
-            newValue,
-            cancellationToken).ConfigureAwait(false);
+        return _debouncer.ExecuteAsync(
+            debounceKey,
+            delay ?? DefaultDebounceDelay,
+            ct => SetVcpFeatureAsync(monitorHandle, physicalMonitorIndex, vcpCode, newValue, ct),
+            cancellationToken);
     }
 
     /// <inheritdoc />
@@ -225,7 +226,7 @@ public sealed class MacDdcCiService : IDdcCiService
                     return null;
                 }
 
-                return ExecuteWithRetry(
+                return DdcRetryHelper.Execute(
                     () => TryReadCapabilities(avService),
                     cancellationToken,
                     maxRetryCount: 5,
@@ -657,56 +658,6 @@ public sealed class MacDdcCiService : IDdcCiService
     private SemaphoreSlim GetMonitorLock(uint displayId)
         => _monitorLocks.GetOrAdd(displayId, _ => new SemaphoreSlim(1, 1));
 
-    private static T? ExecuteWithRetry<T>(
-        Func<T?> action,
-        CancellationToken cancellationToken,
-        int maxRetryCount = MaxRetryCount,
-        TimeSpan? retryDelay = null)
-        where T : class
-    {
-        var delay = retryDelay ?? RetryDelay;
-        for (var attempt = 0; attempt <= maxRetryCount; attempt++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var result = action();
-            if (result is not null)
-            {
-                return result;
-            }
-
-            if (attempt < maxRetryCount)
-            {
-                Thread.Sleep(delay);
-            }
-        }
-
-        return null;
-    }
-
-    private static bool ExecuteWithRetry(
-        Func<bool> action,
-        CancellationToken cancellationToken,
-        int maxRetryCount = MaxRetryCount,
-        TimeSpan? retryDelay = null)
-    {
-        var delay = retryDelay ?? RetryDelay;
-        for (var attempt = 0; attempt <= maxRetryCount; attempt++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (action())
-            {
-                return true;
-            }
-
-            if (attempt < maxRetryCount)
-            {
-                Thread.Sleep(delay);
-            }
-        }
-
-        return false;
-    }
-
     /// <inheritdoc />
     public void Dispose()
     {
@@ -716,12 +667,7 @@ public sealed class MacDdcCiService : IDdcCiService
         }
 
         _disposed = true;
-
-        foreach (var state in _debounceStates.Values)
-        {
-            state.Dispose();
-        }
-        _debounceStates.Clear();
+        _debouncer.Dispose();
 
         foreach (var gate in _monitorLocks.Values)
         {
@@ -737,32 +683,5 @@ public sealed class MacDdcCiService : IDdcCiService
             }
         }
         _avServiceCache.Clear();
-    }
-
-    private sealed class DebounceState : IDisposable
-    {
-        private readonly Lock _sync = new();
-        private CancellationTokenSource? _pendingCts;
-
-        public CancellationTokenSource ResetAndCreateTokenSource(CancellationToken externalToken)
-        {
-            lock (_sync)
-            {
-                _pendingCts?.Cancel();
-                _pendingCts?.Dispose();
-                _pendingCts = CancellationTokenSource.CreateLinkedTokenSource(externalToken);
-                return _pendingCts;
-            }
-        }
-
-        public void Dispose()
-        {
-            lock (_sync)
-            {
-                _pendingCts?.Cancel();
-                _pendingCts?.Dispose();
-                _pendingCts = null;
-            }
-        }
     }
 }

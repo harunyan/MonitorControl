@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Management;
 
 namespace MonitorControl.Services;
@@ -12,7 +11,7 @@ public sealed class WmiBrightnessService : IWmiBrightnessService
     private const string WmiNamespace = @"\\.\root\wmi";
     private static readonly TimeSpan DefaultDebounceDelay = TimeSpan.FromMilliseconds(35);
 
-    private readonly ConcurrentDictionary<string, DebounceState> _debounceStates = new();
+    private readonly DebouncedExecutor _debouncer = new();
     private readonly SemaphoreSlim _wmiLock = new(1, 1);
     private bool _disposed;
 
@@ -59,7 +58,7 @@ public sealed class WmiBrightnessService : IWmiBrightnessService
     }
 
     /// <inheritdoc />
-    public async Task<bool> SetBrightnessDebouncedAsync(
+    public Task<bool> SetBrightnessDebouncedAsync(
         string monitorId,
         string instanceName,
         byte brightness,
@@ -68,42 +67,11 @@ public sealed class WmiBrightnessService : IWmiBrightnessService
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var state = _debounceStates.GetOrAdd(monitorId, _ => new DebounceState());
-
-        CancellationTokenSource linkedCts;
-        CancellationToken token;
-
-        lock (state.SyncRoot)
-        {
-            if (state.CurrentCts is not null)
-            {
-                state.CurrentCts.Cancel();
-                state.CurrentCts.Dispose();
-                state.CurrentCts = null;
-            }
-
-            linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            state.CurrentCts = linkedCts;
-            token = linkedCts.Token;
-        }
-
-        try
-        {
-            await Task.Delay(delay ?? DefaultDebounceDelay, token).ConfigureAwait(false);
-            ReleaseDebounceCts(state, linkedCts);
-
-            return await SetBrightnessCoreAsync(instanceName, brightness, cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            ReleaseDebounceCts(state, linkedCts);
-            return true;
-        }
-        catch
-        {
-            ReleaseDebounceCts(state, linkedCts);
-            throw;
-        }
+        return _debouncer.ExecuteAsync(
+            monitorId,
+            delay ?? DefaultDebounceDelay,
+            ct => SetBrightnessCoreAsync(instanceName, brightness, ct),
+            cancellationToken);
     }
 
     private async Task<bool> SetBrightnessCoreAsync(
@@ -153,18 +121,6 @@ public sealed class WmiBrightnessService : IWmiBrightnessService
         }
     }
 
-    private static void ReleaseDebounceCts(DebounceState state, CancellationTokenSource cts)
-    {
-        lock (state.SyncRoot)
-        {
-            if (ReferenceEquals(state.CurrentCts, cts))
-            {
-                state.CurrentCts = null;
-                cts.Dispose();
-            }
-        }
-    }
-
     /// <inheritdoc />
     public void Dispose()
     {
@@ -174,27 +130,7 @@ public sealed class WmiBrightnessService : IWmiBrightnessService
         }
 
         _disposed = true;
-
-        foreach (var state in _debounceStates.Values)
-        {
-            lock (state.SyncRoot)
-            {
-                if (state.CurrentCts is not null)
-                {
-                    state.CurrentCts.Cancel();
-                    state.CurrentCts.Dispose();
-                    state.CurrentCts = null;
-                }
-            }
-        }
-
-        _debounceStates.Clear();
+        _debouncer.Dispose();
         _wmiLock.Dispose();
-    }
-
-    private sealed class DebounceState
-    {
-        public object SyncRoot { get; } = new();
-        public CancellationTokenSource? CurrentCts { get; set; }
     }
 }

@@ -91,7 +91,7 @@ public sealed class MacMonitorService : IMonitorService
                     info.Contrast = snapshot.Contrast;
                     info.InputSource = snapshot.InputSource;
                     info.RawCapabilities = snapshot.Capabilities;
-                    ApplySupportedInputs(info, snapshot.Capabilities);
+                    info.SupportedInputSources = VcpCapabilitiesParser.ResolveSupportedInputSources(info, snapshot.Capabilities);
                 }
             }
 
@@ -99,27 +99,6 @@ public sealed class MacMonitorService : IMonitorService
         }
 
         return monitors;
-    }
-
-    private static void ApplySupportedInputs(DisplayMonitorInfo info, string? capabilities)
-    {
-        if (VcpCapabilitiesParser.TryGetMonitorInputOverrides(info.Id, info.FriendlyName, out var overriddenInputs))
-        {
-            info.SupportedInputSources = overriddenInputs;
-            return;
-        }
-
-        var parsedInputs = VcpCapabilitiesParser.ParseInputSources(capabilities).ToList();
-        if (info.InputSource is not null
-            && parsedInputs.All(opt => opt.Code != info.InputSource.CurrentValue))
-        {
-            var currentCode = info.InputSource.CurrentValue;
-            parsedInputs.Insert(0, new InputSourceOption(
-                currentCode,
-                VcpCapabilitiesParser.GetInputSourceName(currentCode)));
-        }
-
-        info.SupportedInputSources = parsedInputs;
     }
 
     private static List<RawMacDisplay> EnumerateDisplays()

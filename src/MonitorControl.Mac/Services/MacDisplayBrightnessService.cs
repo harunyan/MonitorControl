@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using MonitorControl.Mac.Native;
 
@@ -10,7 +9,7 @@ namespace MonitorControl.Services;
 public sealed class MacDisplayBrightnessService : IWmiBrightnessService
 {
     private static readonly TimeSpan DefaultDebounceDelay = TimeSpan.FromMilliseconds(40);
-    private readonly ConcurrentDictionary<string, DebounceState> _debounceStates = new();
+    private readonly DebouncedExecutor _debouncer = new(serializePerKey: true);
     private bool _disposed;
 
     /// <inheritdoc />
@@ -42,7 +41,7 @@ public sealed class MacDisplayBrightnessService : IWmiBrightnessService
     }
 
     /// <inheritdoc />
-    public async Task<bool> SetBrightnessDebouncedAsync(
+    public Task<bool> SetBrightnessDebouncedAsync(
         string monitorId,
         string instanceName,
         byte brightness,
@@ -53,31 +52,14 @@ public sealed class MacDisplayBrightnessService : IWmiBrightnessService
 
         if (!uint.TryParse(instanceName, NumberStyles.Integer, CultureInfo.InvariantCulture, out var displayId))
         {
-            return false;
+            return Task.FromResult(false);
         }
 
-        var state = _debounceStates.GetOrAdd(monitorId, _ => new DebounceState());
-        var linkedCts = state.ResetAndCreateTokenSource(cancellationToken);
-
-        try
-        {
-            await Task.Delay(delay ?? DefaultDebounceDelay, linkedCts.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            return true;
-        }
-
-        await state.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            return await Task.Run(() => TrySetBrightnessPercent(displayId, brightness), cancellationToken)
-                .ConfigureAwait(false);
-        }
-        finally
-        {
-            state.Gate.Release();
-        }
+        return _debouncer.ExecuteAsync(
+            monitorId,
+            delay ?? DefaultDebounceDelay,
+            ct => Task.Run(() => TrySetBrightnessPercent(displayId, brightness), ct),
+            cancellationToken);
     }
 
     /// <summary>
@@ -148,42 +130,6 @@ public sealed class MacDisplayBrightnessService : IWmiBrightnessService
         }
 
         _disposed = true;
-        foreach (var state in _debounceStates.Values)
-        {
-            state.Dispose();
-        }
-
-        _debounceStates.Clear();
-    }
-
-    private sealed class DebounceState : IDisposable
-    {
-        private readonly Lock _sync = new();
-        private CancellationTokenSource? _pendingCts;
-
-        public SemaphoreSlim Gate { get; } = new(1, 1);
-
-        public CancellationTokenSource ResetAndCreateTokenSource(CancellationToken externalToken)
-        {
-            lock (_sync)
-            {
-                _pendingCts?.Cancel();
-                _pendingCts?.Dispose();
-                _pendingCts = CancellationTokenSource.CreateLinkedTokenSource(externalToken);
-                return _pendingCts;
-            }
-        }
-
-        public void Dispose()
-        {
-            lock (_sync)
-            {
-                _pendingCts?.Cancel();
-                _pendingCts?.Dispose();
-                _pendingCts = null;
-            }
-
-            Gate.Dispose();
-        }
+        _debouncer.Dispose();
     }
 }

@@ -17,7 +17,7 @@ public sealed class DdcCiService : IDdcCiService
     private static readonly TimeSpan DefaultDebounceDelay = TimeSpan.FromMilliseconds(50);
 
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _monitorLocks = new();
-    private readonly ConcurrentDictionary<string, DebounceState> _debounceStates = new();
+    private readonly DebouncedExecutor _debouncer = new();
     private bool _disposed;
 
     /// <inheritdoc />
@@ -40,9 +40,11 @@ public sealed class DdcCiService : IDdcCiService
                     return new MonitorDdcSnapshot(null, null, null, null);
                 }
 
-                var brightness = ExecuteWithRetry(
+                var brightness = DdcRetryHelper.Execute(
                     () => TryReadVcpFromHandle(physicalHandle, VcpCode.Brightness),
-                    cancellationToken);
+                    cancellationToken,
+                    MaxRetryCount,
+                    RetryDelay);
 
                 if (brightness is null)
                 {
@@ -50,18 +52,22 @@ public sealed class DdcCiService : IDdcCiService
                 }
 
                 Thread.Sleep(30);
-                var contrast = ExecuteWithRetry(
+                var contrast = DdcRetryHelper.Execute(
                     () => TryReadVcpFromHandle(physicalHandle, VcpCode.Contrast),
-                    cancellationToken);
+                    cancellationToken,
+                    MaxRetryCount,
+                    RetryDelay);
 
                 Thread.Sleep(30);
-                var inputSource = ExecuteWithRetry(
+                var inputSource = DdcRetryHelper.Execute(
                     () => TryReadVcpFromHandle(physicalHandle, VcpCode.InputSource),
-                    cancellationToken);
+                    cancellationToken,
+                    MaxRetryCount,
+                    RetryDelay);
 
                 // 連続 VCP 読み取り後に十分な間隔を空けてから Capabilities を取得する
                 Thread.Sleep(150);
-                var capabilities = ExecuteWithRetry(
+                var capabilities = DdcRetryHelper.Execute(
                     () => TryReadCapabilitiesFromHandle(physicalHandle),
                     cancellationToken,
                     maxRetryCount: 5,
@@ -91,7 +97,11 @@ public sealed class DdcCiService : IDdcCiService
         {
             return await Task.Run(() =>
             {
-                return ExecuteWithRetry(() => TryReadVcp(monitorHandle, physicalMonitorIndex, vcpCode), cancellationToken);
+                return DdcRetryHelper.Execute(
+                    () => TryReadVcp(monitorHandle, physicalMonitorIndex, vcpCode),
+                    cancellationToken,
+                    MaxRetryCount,
+                    RetryDelay);
             }, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -116,9 +126,11 @@ public sealed class DdcCiService : IDdcCiService
         {
             return await Task.Run(() =>
             {
-                return ExecuteWithRetry(
+                return DdcRetryHelper.Execute(
                     () => TryWriteVcp(monitorHandle, physicalMonitorIndex, vcpCode, newValue),
-                    cancellationToken);
+                    cancellationToken,
+                    MaxRetryCount,
+                    RetryDelay);
             }, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -128,7 +140,7 @@ public sealed class DdcCiService : IDdcCiService
     }
 
     /// <inheritdoc />
-    public async Task<bool> SetVcpFeatureDebouncedAsync(
+    public Task<bool> SetVcpFeatureDebouncedAsync(
         string monitorId,
         nint monitorHandle,
         uint physicalMonitorIndex,
@@ -140,59 +152,11 @@ public sealed class DdcCiService : IDdcCiService
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         var key = $"{monitorId}:{vcpCode}";
-        var state = _debounceStates.GetOrAdd(key, _ => new DebounceState());
-
-        CancellationTokenSource linkedCts;
-        CancellationToken token;
-
-        // 同一モニター・同一 VCP の未送信リクエストをキャンセルし、新しいトークンへ安全に差し替える
-        lock (state.SyncRoot)
-        {
-            if (state.CurrentCts is not null)
-            {
-                state.CurrentCts.Cancel();
-                state.CurrentCts.Dispose();
-                state.CurrentCts = null;
-            }
-
-            linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            state.CurrentCts = linkedCts;
-            token = linkedCts.Token;
-        }
-
-        try
-        {
-            await Task.Delay(delay ?? DefaultDebounceDelay, token).ConfigureAwait(false);
-
-            // デバウンス待機完了後はこの CTS が不要になるため、自身が最新であれば破棄する
-            ReleaseDebounceCts(state, linkedCts);
-
-            return await SetVcpFeatureAsync(monitorHandle, physicalMonitorIndex, vcpCode, newValue, cancellationToken)
-                .ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            // 後続の値で上書きキャンセルされた場合は正常終了扱いとする
-            ReleaseDebounceCts(state, linkedCts);
-            return true;
-        }
-        catch
-        {
-            ReleaseDebounceCts(state, linkedCts);
-            throw;
-        }
-    }
-
-    private static void ReleaseDebounceCts(DebounceState state, CancellationTokenSource cts)
-    {
-        lock (state.SyncRoot)
-        {
-            if (ReferenceEquals(state.CurrentCts, cts))
-            {
-                state.CurrentCts = null;
-                cts.Dispose();
-            }
-        }
+        return _debouncer.ExecuteAsync(
+            key,
+            delay ?? DefaultDebounceDelay,
+            ct => SetVcpFeatureAsync(monitorHandle, physicalMonitorIndex, vcpCode, newValue, ct),
+            cancellationToken);
     }
 
     /// <inheritdoc />
@@ -208,7 +172,7 @@ public sealed class DdcCiService : IDdcCiService
         try
         {
             return await Task.Run(
-                () => ExecuteWithRetry(
+                () => DdcRetryHelper.Execute(
                     () => TryReadCapabilities(monitorHandle, physicalMonitorIndex),
                     cancellationToken,
                     maxRetryCount: 5,
@@ -311,49 +275,6 @@ public sealed class DdcCiService : IDdcCiService
         return Encoding.ASCII.GetString(buffer, 0, (int)length).TrimEnd('\0');
     }
 
-    private static T? ExecuteWithRetry<T>(
-        Func<T?> action,
-        CancellationToken cancellationToken,
-        int maxRetryCount = MaxRetryCount,
-        TimeSpan? retryDelay = null) where T : class
-    {
-        for (var attempt = 0; attempt <= maxRetryCount; attempt++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var result = action();
-            if (result is not null)
-            {
-                return result;
-            }
-
-            if (attempt < maxRetryCount)
-            {
-                Thread.Sleep(retryDelay ?? RetryDelay);
-            }
-        }
-
-        return null;
-    }
-
-    private static bool ExecuteWithRetry(Func<bool> action, CancellationToken cancellationToken)
-    {
-        for (var attempt = 0; attempt <= MaxRetryCount; attempt++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (action())
-            {
-                return true;
-            }
-
-            if (attempt < MaxRetryCount)
-            {
-                Thread.Sleep(RetryDelay);
-            }
-        }
-
-        return false;
-    }
-
     /// <inheritdoc />
     public void Dispose()
     {
@@ -363,31 +284,12 @@ public sealed class DdcCiService : IDdcCiService
         }
 
         _disposed = true;
-
-        foreach (var state in _debounceStates.Values)
-        {
-            lock (state.SyncRoot)
-            {
-                if (state.CurrentCts is not null)
-                {
-                    state.CurrentCts.Cancel();
-                    state.CurrentCts.Dispose();
-                    state.CurrentCts = null;
-                }
-            }
-        }
-        _debounceStates.Clear();
+        _debouncer.Dispose();
 
         foreach (var gate in _monitorLocks.Values)
         {
             gate.Dispose();
         }
         _monitorLocks.Clear();
-    }
-
-    private sealed class DebounceState
-    {
-        public object SyncRoot { get; } = new();
-        public CancellationTokenSource? CurrentCts { get; set; }
     }
 }
