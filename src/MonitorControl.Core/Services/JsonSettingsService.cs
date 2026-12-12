@@ -21,11 +21,19 @@ public sealed class JsonSettingsService : ISettingsService
     /// JsonSettingsService を初期化し、既存設定を読み込みます。
     /// </summary>
     public JsonSettingsService()
-    {
-        var appDataDir = Path.Combine(
+        : this(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "MonitorControl");
-        _settingsFilePath = Path.Combine(appDataDir, "settings.json");
+            "MonitorControl",
+            "settings.json"))
+    {
+    }
+
+    /// <summary>
+    /// 指定された設定ファイルパスを使用して JsonSettingsService を初期化します（テスト用）。
+    /// </summary>
+    internal JsonSettingsService(string settingsFilePath)
+    {
+        _settingsFilePath = settingsFilePath;
         Current = LoadFromDisk();
     }
 

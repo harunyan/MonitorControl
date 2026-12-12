@@ -1,3 +1,4 @@
+using System.IO;
 using MonitorControl.Models;
 using MonitorControl.Resources;
 using MonitorControl.Services;
@@ -84,6 +85,43 @@ public sealed class LocalizationAndSettingsTests
             service.Current.Monitors.Remove(legacyId);
             service.Current.Monitors.Remove(newId);
             service.Current.Hotkeys.RemoveAll(h => h.TargetMonitorId == newId || h.TargetMonitorId == legacyId);
+        }
+    }
+
+    [Fact]
+    public async Task JsonSettingsService_SavesLoadsAndRecoversFromCorruptedFile()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "mc-settings-" + Guid.NewGuid().ToString("N"));
+        var filePath = Path.Combine(tempDir, "settings.json");
+        try
+        {
+            var svc1 = new JsonSettingsService(filePath);
+            svc1.Current.Language = AppLanguage.Japanese;
+            svc1.Current.Theme = AppThemeMode.Dark;
+            svc1.GetOrCreateMonitorSettings("MON-1").SavedBrightness = 45;
+            await svc1.SaveAsync();
+
+            Assert.True(File.Exists(filePath));
+
+            var svc2 = new JsonSettingsService(filePath);
+            Assert.Equal(AppLanguage.Japanese, svc2.Current.Language);
+            Assert.Equal(AppThemeMode.Dark, svc2.Current.Theme);
+            Assert.Equal(45, svc2.GetOrCreateMonitorSettings("MON-1").SavedBrightness);
+
+            svc2.Save();
+
+            // 破損 JSON でも例外を投げずに既定値へフォールバックする
+            File.WriteAllText(filePath, "{ invalid json");
+            var svc3 = new JsonSettingsService(filePath);
+            Assert.NotNull(svc3.Current);
+            Assert.Empty(svc3.Current.Monitors);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
         }
     }
 }

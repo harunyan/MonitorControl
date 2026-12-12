@@ -273,7 +273,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         }
     }
 
-    private static string? TryResolveMacAppBundlePath(string executablePath)
+    internal static string? TryResolveMacAppBundlePath(string executablePath)
     {
         // *.app/Contents/MacOS/<Executable> 構造を辿って .app バンドルルートを特定する
         var macOsDir = Path.GetDirectoryName(executablePath);
@@ -293,7 +293,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         return null;
     }
 
-    private static string? FindMacBinary(string extractDir)
+    internal static string? FindMacBinary(string extractDir)
     {
         return Directory.EnumerateFiles(extractDir, "MonitorControl", SearchOption.AllDirectories)
             .Concat(Directory.EnumerateFiles(extractDir, "MonitorControl.Mac", SearchOption.AllDirectories))
@@ -341,7 +341,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         return fallbackZip;
     }
 
-    private static string? FindMacZipAssetUrl(JsonElement assets)
+    internal static string? FindMacZipAssetUrl(JsonElement assets)
     {
         var preferredRid = RuntimeInformation.ProcessArchitecture == Architecture.Arm64
             ? "osx-arm64"
@@ -374,7 +374,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         return genericMacZip;
     }
 
-    private static bool TryParseVersion(string text, out Version version)
+    internal static bool TryParseVersion(string text, out Version version)
     {
         var normalized = text.Trim().TrimStart('v', 'V');
         var dashIndex = normalized.IndexOf('-', StringComparison.Ordinal);
@@ -386,7 +386,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         return Version.TryParse(normalized, out version!);
     }
 
-    private static string SanitizeFileName(string value)
+    internal static string SanitizeFileName(string value)
     {
         var invalid = Path.GetInvalidFileNameChars();
         var sb = new StringBuilder(value.Length);
@@ -398,7 +398,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         return sb.ToString();
     }
 
-    private static string BuildWindowsUpdaterScript(
+    internal static string BuildWindowsUpdaterScript(
         int targetPid,
         string sourceDir,
         string installDir,
@@ -424,7 +424,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
     private static string EscapeBashSingleQuoted(string value)
         => value.Replace("'", "'\"'\"'", StringComparison.Ordinal);
 
-    private static string BuildMacAppUpdaterScript(
+    internal static string BuildMacAppUpdaterScript(
         int targetPid,
         string sourceApp,
         string targetApp,
@@ -452,7 +452,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
             """;
     }
 
-    private static string BuildMacBinaryUpdaterScript(
+    internal static string BuildMacBinaryUpdaterScript(
         int targetPid,
         string sourceBinary,
         string targetBinary,

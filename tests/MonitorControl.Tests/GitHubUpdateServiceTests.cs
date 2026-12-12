@@ -1,6 +1,8 @@
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Text;
+using System.Text.Json;
 using MonitorControl.Services;
 
 namespace MonitorControl.Tests;
@@ -67,6 +69,72 @@ public sealed class GitHubUpdateServiceTests
         var info = await service.CheckForUpdateAsync();
 
         Assert.Null(info);
+    }
+
+    [Theory]
+    [InlineData("v1.2.3-beta", true, "1.2.3")]
+    [InlineData("0.6.10", true, "0.6.10")]
+    [InlineData("invalid", false, "")]
+    public void TryParseVersion_ParsesExpectedVersions(string input, bool expectedSuccess, string expectedVer)
+    {
+        var ok = GitHubUpdateService.TryParseVersion(input, out var version);
+
+        Assert.Equal(expectedSuccess, ok);
+        if (expectedSuccess)
+        {
+            Assert.Equal(Version.Parse(expectedVer), version);
+        }
+    }
+
+    [Fact]
+    public void HelperMethods_HandlePathsScriptsAndMacAssets()
+    {
+        var sanitized = GitHubUpdateService.SanitizeFileName("v0.6:10/test");
+        Assert.DoesNotContain(":", sanitized);
+        Assert.DoesNotContain("/", sanitized);
+
+        var bundle = GitHubUpdateService.TryResolveMacAppBundlePath("/Applications/MonitorControl.app/Contents/MacOS/MonitorControl");
+        Assert.Equal("/Applications/MonitorControl.app", bundle?.Replace('\\', '/'));
+        Assert.Null(GitHubUpdateService.TryResolveMacAppBundlePath("/usr/local/bin/MonitorControl"));
+
+        const string macJson = """
+            [
+              { "name": "MonitorControl-0.6.10-win-x64.zip", "browser_download_url": "https://example.com/win.zip" },
+              { "name": "MonitorControl-0.6.10-osx-arm64.zip", "browser_download_url": "https://example.com/arm64.zip" },
+              { "name": "MonitorControl-0.6.10-osx-x64.zip", "browser_download_url": "https://example.com/x64.zip" }
+            ]
+            """;
+        using var doc = JsonDocument.Parse(macJson);
+        var macUrl = GitHubUpdateService.FindMacZipAssetUrl(doc.RootElement);
+        Assert.NotNull(macUrl);
+
+        var winScript = GitHubUpdateService.BuildWindowsUpdaterScript(123, @"C:\src'dir", @"C:\dst'dir", @"C:\dst'dir\MonitorControl.exe", @"C:\tmp");
+        Assert.Contains("Wait-Process -Id 123", winScript);
+        Assert.Contains(@"C:\src''dir", winScript);
+
+        var macAppScript = GitHubUpdateService.BuildMacAppUpdaterScript(456, "/tmp/src'app", "/Applications/MonitorControl.app", "/tmp/work");
+        Assert.Contains("kill -0 456", macAppScript);
+        Assert.Contains("/usr/bin/ditto", macAppScript);
+
+        var macBinScript = GitHubUpdateService.BuildMacBinaryUpdaterScript(789, "/tmp/srcBin", "/usr/local/bin/MonitorControl", null, "/tmp/work");
+        Assert.Contains("kill -0 789", macBinScript);
+        Assert.Contains("chmod +x", macBinScript);
+
+        var tempDir = Path.Combine(Path.GetTempPath(), "mc-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(tempDir);
+            var binPath = Path.Combine(tempDir, "MonitorControl.Mac");
+            File.WriteAllText(binPath, "bin");
+            Assert.Equal(binPath, GitHubUpdateService.FindMacBinary(tempDir));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
     }
 
     private sealed class StubHttpMessageHandler(HttpStatusCode statusCode, string body) : HttpMessageHandler

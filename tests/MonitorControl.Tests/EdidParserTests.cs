@@ -58,6 +58,38 @@ public sealed class EdidParserTests
         Assert.Equal("IOD-1B20-5&30bd20f&1&UID41219", key);
     }
 
+    [Fact]
+    public void TryExtractDeviceIds_ParsesValidAndRejectsInvalidPaths()
+    {
+        Assert.True(EdidParser.TryExtractDeviceIds(
+            @"\\?\DISPLAY#TSB1B63#5&30bd20f&1&UID41221#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}",
+            out var hw,
+            out var inst));
+        Assert.Equal("TSB1B63", hw);
+        Assert.Equal("5&30bd20f&1&UID41221", inst);
+
+        Assert.True(EdidParser.TryExtractDeviceIds("DISPLAY#BNQ7953#12345", out hw, out inst));
+        Assert.Equal("BNQ7953", hw);
+        Assert.Equal("12345", inst);
+
+        Assert.False(EdidParser.TryExtractDeviceIds(null, out _, out _));
+        Assert.False(EdidParser.TryExtractDeviceIds("", out _, out _));
+        Assert.False(EdidParser.TryExtractDeviceIds(@"\\?\USB#VID_1234#1", out _, out _));
+        Assert.False(EdidParser.TryExtractDeviceIds(@"DISPLAY#ONLYTWO", out _, out _));
+    }
+
+    [Fact]
+    public void ParseHardwareKeyFromEdid_UsesNumericSerialAndHexManufacturerFallback()
+    {
+        var edid = new byte[128];
+        // 無効なメーカービット (0x0000) -> "0000" フォールバック
+        BinaryPrimitives.WriteUInt16LittleEndian(edid.AsSpan(10, 2), 0x1234);
+        BinaryPrimitives.WriteUInt32LittleEndian(edid.AsSpan(12, 4), 0x00ABCDEF);
+
+        var key = EdidParser.ParseHardwareKeyFromEdid(edid, "FALLBACK");
+        Assert.Equal("0000-1234-00ABCDEF", key);
+    }
+
     private static byte[] BuildEdid(string manufacturer, ushort productCode, uint numericSerial, string? asciiSerial)
     {
         var edid = new byte[128];
