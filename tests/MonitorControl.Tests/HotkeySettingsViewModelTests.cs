@@ -1,0 +1,255 @@
+using MonitorControl.Models;
+using MonitorControl.Services;
+using MonitorControl.ViewModels;
+
+namespace MonitorControl.Tests;
+
+/// <summary>
+/// HotkeySettingsViewModel の登録・削除・テスト実行・OSD 連携を検証する単体テストです。
+/// </summary>
+public sealed class HotkeySettingsViewModelTests
+{
+    [Fact]
+    public async Task AddAndRemoveHotkey_UpdatesSettingsAndRegistrations()
+    {
+        var hotkeySvc = new FakeHotkeyService();
+        var settings = new FakeSettingsService();
+        var osd = new FakeOsdService();
+        var vm = new HotkeySettingsViewModel(hotkeySvc, settings, osd, new ImmediateDispatcherService());
+
+        // キー未入力時は追加されない
+        await vm.AddHotkeyCommand.ExecuteAsync(null);
+        Assert.Empty(vm.Hotkeys);
+
+        vm.SetCapturedKey(0x0002, 0x26, "Ctrl + Up");
+        vm.SelectedStepPercent = 20;
+        await vm.AddHotkeyCommand.ExecuteAsync(null);
+
+        Assert.Single(vm.Hotkeys);
+        Assert.Single(settings.Current.Hotkeys);
+        Assert.Equal(string.Empty, vm.CapturedKeyText);
+        Assert.True(hotkeySvc.RegisterCount >= 2);
+
+        // トグル無効化で再登録が走る
+        var countBeforeToggle = hotkeySvc.RegisterCount;
+        vm.Hotkeys[0].IsEnabled = false;
+        Assert.False(settings.Current.Hotkeys[0].IsEnabled);
+        Assert.True(hotkeySvc.RegisterCount > countBeforeToggle);
+
+        await vm.RemoveHotkeyCommand.ExecuteAsync(vm.Hotkeys[0]);
+        Assert.Empty(vm.Hotkeys);
+        Assert.Empty(settings.Current.Hotkeys);
+    }
+
+    [Fact]
+    public async Task TriggeredHotkeys_AdjustBrightnessContrastAndSwitchInputs()
+    {
+        var hotkeySvc = new FakeHotkeyService();
+        var settings = new FakeSettingsService();
+        var osd = new FakeOsdService();
+        var ddc = new FakeDdcCiService();
+        var wmi = new FakeWmiBrightnessService();
+
+        var monitorInfo = new DisplayMonitorInfo
+        {
+            Index = 1,
+            Id = "MON-1",
+            DeviceName = @"\\.\DISPLAY1",
+            FriendlyName = "Test Display",
+            PhysicalDescription = "Test",
+            MonitorHandle = 1,
+            PhysicalMonitorIndex = 0,
+            Bounds = new MonitorBounds(0, 0, 1920, 1080),
+            IsPrimary = true,
+            IsDdcSupported = true,
+            Brightness = new VcpFeatureValue(VcpCode.Brightness, 50, 100, true),
+            Contrast = new VcpFeatureValue(VcpCode.Contrast, 50, 100, true),
+            InputSource = new VcpFeatureValue(VcpCode.InputSource, 0x11, 100, false),
+            SupportedInputSources =
+            [
+                new InputSourceOption(0x11, "HDMI-1"),
+                new InputSourceOption(0x12, "HDMI-2")
+            ]
+        };
+
+        var monitorVm = new MonitorItemViewModel(monitorInfo, ddc, wmi, settings) { Index = 1 };
+        var vm = new HotkeySettingsViewModel(hotkeySvc, settings, osd, new ImmediateDispatcherService());
+        vm.UpdateMonitors([monitorVm]);
+
+        // 輝度アップ (+10)
+        hotkeySvc.RaiseTriggered(new HotkeyBinding
+        {
+            KeyDisplayText = "Ctrl + Up",
+            Action = HotkeyActionType.BrightnessUp,
+            StepPercent = 10
+        });
+        await Task.Delay(30);
+        Assert.Equal(60, monitorVm.Brightness);
+        Assert.Equal(OsdIconKind.Brightness, osd.LastLevelIcon);
+
+        // コントラストダウン (-10)
+        hotkeySvc.RaiseTriggered(new HotkeyBinding
+        {
+            KeyDisplayText = "Ctrl + Down",
+            Action = HotkeyActionType.ContrastDown,
+            StepPercent = 10
+        });
+        await Task.Delay(30);
+        Assert.Equal(40, monitorVm.Contrast);
+        Assert.Equal(OsdIconKind.Contrast, osd.LastLevelIcon);
+
+        // 入力サイクル切替 (0x11 -> 0x12)
+        hotkeySvc.RaiseTriggered(new HotkeyBinding
+        {
+            KeyDisplayText = "Ctrl + Tab",
+            Action = HotkeyActionType.CycleInput
+        });
+        await Task.Delay(30);
+        Assert.Contains(ddc.Writes, w => w.VcpCode == VcpCode.InputSource && w.NewValue == 0x12);
+        Assert.Equal("HDMI-2", osd.LastInputName);
+    }
+
+    [Fact]
+    public async Task SingleMonitorAndAllMonitorsSwitchInput_ValidatesAndExecutes()
+    {
+        var hotkeySvc = new FakeHotkeyService();
+        var settings = new FakeSettingsService();
+        var osd = new FakeOsdService();
+        var ddc = new FakeDdcCiService();
+        var wmi = new FakeWmiBrightnessService();
+
+        var monitorInfo = new DisplayMonitorInfo
+        {
+            Index = 1,
+            Id = "MON-1",
+            DeviceName = @"\\.\DISPLAY1",
+            FriendlyName = "Test Display",
+            PhysicalDescription = "Test",
+            MonitorHandle = 1,
+            PhysicalMonitorIndex = 0,
+            Bounds = new MonitorBounds(0, 0, 1920, 1080),
+            IsPrimary = true,
+            IsDdcSupported = true,
+            Brightness = new VcpFeatureValue(VcpCode.Brightness, 50, 100, true),
+            SupportedInputSources =
+            [
+                new InputSourceOption(0x11, "HDMI-1"),
+                new InputSourceOption(0x12, "HDMI-2")
+            ]
+        };
+
+        var monitorVm = new MonitorItemViewModel(monitorInfo, ddc, wmi, settings) { Index = 1 };
+        var vm = new HotkeySettingsViewModel(hotkeySvc, settings, osd, new ImmediateDispatcherService());
+        vm.UpdateMonitors([monitorVm]);
+
+        vm.SelectedActionOption = vm.ActionOptions.First(a => a.Action == HotkeyActionType.SwitchInput);
+        Assert.True(vm.IsAllMonitorsSwitchInput);
+        Assert.Single(vm.MonitorInputMappings);
+
+        // 全モニター切替で入力未選択時は追加されない
+        vm.SetCapturedKey(0x0002, 0x31, "Ctrl + 1");
+        await vm.AddHotkeyCommand.ExecuteAsync(null);
+        Assert.Empty(vm.Hotkeys);
+
+        // モニター別入力を選択して追加 -> TestHotkeyCommand で実行
+        vm.MonitorInputMappings[0].SelectedChoice = vm.MonitorInputMappings[0].Choices[2];
+        await vm.AddHotkeyCommand.ExecuteAsync(null);
+        Assert.Single(vm.Hotkeys);
+
+        vm.TestHotkeyCommand.Execute(vm.Hotkeys[0]);
+        await Task.Delay(30);
+        Assert.Contains(ddc.Writes, w => w.VcpCode == VcpCode.InputSource && w.NewValue == 0x12);
+    }
+
+    private sealed class ImmediateDispatcherService : IDispatcherService
+    {
+        public void InvokeAsync(Func<Task> action) => _ = action();
+    }
+
+    private sealed class FakeHotkeyService : IHotkeyService
+    {
+        public int RegisterCount { get; private set; }
+        public event EventHandler<HotkeyBinding>? HotkeyTriggered;
+
+        public HotkeyRegistrationResult RegisterAll(IEnumerable<HotkeyBinding> bindings)
+        {
+            RegisterCount++;
+            return new HotkeyRegistrationResult(bindings.Count(b => b.IsEnabled), []);
+        }
+
+        public void RaiseTriggered(HotkeyBinding binding) => HotkeyTriggered?.Invoke(this, binding);
+        public void UnregisterAll() { }
+        public void Dispose() { }
+    }
+
+    private sealed class FakeOsdService : IOsdService
+    {
+        public OsdIconKind? LastLevelIcon { get; private set; }
+        public string? LastInputName { get; private set; }
+
+        public void ShowLevel(string monitorName, string actionLabel, double value, OsdIconKind iconKind, MonitorBounds targetBounds)
+            => LastLevelIcon = iconKind;
+
+        public void ShowInputSwitch(string monitorName, string inputName, MonitorBounds targetBounds)
+            => LastInputName = inputName;
+    }
+
+    private sealed class FakeDdcCiService : IDdcCiService
+    {
+        public List<(byte VcpCode, uint NewValue)> Writes { get; } = [];
+
+        public Task<MonitorDdcSnapshot> ReadInitialSnapshotAsync(nint monitorHandle, uint physicalMonitorIndex, CancellationToken cancellationToken = default)
+            => Task.FromResult(new MonitorDdcSnapshot(null, null, null, null));
+
+        public Task<VcpFeatureValue?> GetVcpFeatureAsync(nint monitorHandle, uint physicalMonitorIndex, byte vcpCode, CancellationToken cancellationToken = default)
+            => Task.FromResult<VcpFeatureValue?>(null);
+
+        public Task<bool> SetVcpFeatureAsync(nint monitorHandle, uint physicalMonitorIndex, byte vcpCode, uint newValue, CancellationToken cancellationToken = default)
+        {
+            Writes.Add((vcpCode, newValue));
+            return Task.FromResult(true);
+        }
+
+        public Task<bool> SetVcpFeatureDebouncedAsync(string monitorId, nint monitorHandle, uint physicalMonitorIndex, byte vcpCode, uint newValue, TimeSpan? delay = null, CancellationToken cancellationToken = default)
+        {
+            Writes.Add((vcpCode, newValue));
+            return Task.FromResult(true);
+        }
+
+        public Task<string?> GetCapabilitiesAsync(nint monitorHandle, uint physicalMonitorIndex, CancellationToken cancellationToken = default)
+            => Task.FromResult<string?>(null);
+
+        public void Dispose() { }
+    }
+
+    private sealed class FakeWmiBrightnessService : IWmiBrightnessService
+    {
+        public Task<IReadOnlyList<WmiBrightnessMonitorInfo>> GetBrightnessMonitorsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<WmiBrightnessMonitorInfo>>([]);
+
+        public Task<bool> SetBrightnessDebouncedAsync(string monitorId, string instanceName, byte brightness, TimeSpan? delay = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(true);
+
+        public void Dispose() { }
+    }
+
+    private sealed class FakeSettingsService : ISettingsService
+    {
+        public AppSettings Current { get; } = new();
+
+        public MonitorSettings GetOrCreateMonitorSettings(string monitorId)
+        {
+            if (!Current.Monitors.TryGetValue(monitorId, out var s))
+            {
+                s = new MonitorSettings();
+                Current.Monitors[monitorId] = s;
+            }
+
+            return s;
+        }
+
+        public void MigrateMonitorSettingsIfNeeded(string legacyMonitorId, string stableMonitorId) { }
+        public void Save() { }
+        public Task SaveAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+}

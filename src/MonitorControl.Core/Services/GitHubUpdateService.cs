@@ -24,8 +24,16 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
     /// GitHubUpdateService を初期化します。
     /// </summary>
     public GitHubUpdateService()
+        : this(new HttpClientHandler())
     {
-        _httpClient = new HttpClient
+    }
+
+    /// <summary>
+    /// テスト用 HTTP ハンドラを指定して GitHubUpdateService を初期化します。
+    /// </summary>
+    internal GitHubUpdateService(HttpMessageHandler messageHandler)
+    {
+        _httpClient = new HttpClient(messageHandler)
         {
             Timeout = TimeSpan.FromSeconds(15)
         };
