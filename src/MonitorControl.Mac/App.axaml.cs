@@ -80,7 +80,7 @@ public partial class App : Application
         services.AddSingleton<IDdcCiService, MacDdcCiService>();
         services.AddSingleton<IWmiBrightnessService, MacDisplayBrightnessService>();
         services.AddSingleton<IHdrService, StubHdrService>();
-        services.AddSingleton<IDisplayPowerService, StubDisplayPowerService>();
+        services.AddSingleton<IDisplayPowerService, MacDisplayPowerService>();
         services.AddSingleton<IMonitorService, MacMonitorService>();
         services.AddSingleton<IHotkeyService, MacHotkeyService>();
         services.AddSingleton<IOsdService, AvaloniaOsdService>();
@@ -96,12 +96,16 @@ public partial class App : Application
         var refreshItem = new NativeMenuItem("モニター再検出");
         refreshItem.Click += (_, _) => _ = viewModel.RefreshMonitorsAsync();
 
+        var turnOffItem = new NativeMenuItem(LocalizationService.Current["TurnOffDisplaysButton"]);
+        turnOffItem.Click += (_, _) => viewModel.TurnOffDisplaysCommand.Execute(null);
+
         var exitItem = new NativeMenuItem("終了");
         exitItem.Click += (_, _) => ExitApplication(desktop);
 
         var menu = new NativeMenu();
         menu.Add(showItem);
         menu.Add(refreshItem);
+        menu.Add(turnOffItem);
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(exitItem);
 

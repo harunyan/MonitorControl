@@ -109,15 +109,30 @@
                     </Button>
                 </StackPanel>
 
-                <Button Grid.Column="2"
-                        Padding="12,6"
-                        Command="{Binding RefreshMonitorsCommand}"
-                        VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="↻" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[RefreshButton]}" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
+                <StackPanel Grid.Column="2"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center"
+                            Spacing="8">
+                    <Button Padding="12,6"
+                            IsVisible="{Binding IsDisplayPowerOffSupported}"
+                            ToolTip.Tip="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[TurnOffDisplaysTooltip]}"
+                            Command="{Binding TurnOffDisplaysCommand}"
+                            VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="⏻" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[TurnOffDisplaysButton]}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button Padding="12,6"
+                            Command="{Binding RefreshMonitorsCommand}"
+                            VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="↻" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[RefreshButton]}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
             </Grid>
         </Grid>
 
