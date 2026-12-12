@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using MonitorControl.Services;
 using MonitorControl.ViewModels;
 
@@ -15,6 +16,7 @@ public partial class MainWindow : Window
     private readonly MainWindowViewModel? _viewModel;
     private readonly ISettingsService? _settingsService;
     private readonly DispatcherTimer _saveDebounceTimer;
+    private InputSourceItemViewModel? _draggingInputItem;
     private PixelPoint? _lastNormalPosition;
     private Size? _lastNormalSize;
 
@@ -217,6 +219,84 @@ public partial class MainWindow : Window
     private void MonitorCanvas_SizeChanged(object? sender, SizeChangedEventArgs e)
     {
         _viewModel?.UpdateLayout(e.NewSize.Width, e.NewSize.Height);
+    }
+
+    private void InputDragHandle_PointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is Control { DataContext: InputSourceItemViewModel item } control
+            && e.GetCurrentPoint(control).Properties.IsLeftButtonPressed)
+        {
+            _draggingInputItem = item;
+            _draggingInputItem.IsDragging = true;
+            e.Pointer.Capture(control);
+            e.Handled = true;
+        }
+    }
+
+    private void InputDragHandle_PointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_draggingInputItem is null
+            || _viewModel is null
+            || sender is not Control control
+            || !e.GetCurrentPoint(control).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        var itemsControl = control.FindAncestorOfType<ItemsControl>();
+        if (itemsControl is null)
+        {
+            return;
+        }
+
+        for (var i = 0; i < itemsControl.ItemCount; i++)
+        {
+            if (itemsControl.ContainerFromIndex(i) is not Control container)
+            {
+                continue;
+            }
+
+            var pos = e.GetPosition(container);
+            if (pos.Y >= 0 && pos.Y <= container.Bounds.Height)
+            {
+                if (container.DataContext is InputSourceItemViewModel targetItem
+                    && !ReferenceEquals(targetItem, _draggingInputItem))
+                {
+                    _viewModel.SelectedMonitor?.MoveInputSource(_draggingInputItem, targetItem);
+                }
+
+                break;
+            }
+        }
+    }
+
+    private void InputDragHandle_PointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        EndInputDrag(e.Pointer);
+        e.Handled = true;
+    }
+
+    private void InputDragHandle_PointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+    {
+        EndInputDrag(e.Pointer);
+    }
+
+    private void EndInputDrag(IPointer? pointer)
+    {
+        if (_draggingInputItem is null)
+        {
+            return;
+        }
+
+        _draggingInputItem.IsDragging = false;
+        _draggingInputItem = null;
+
+        if (pointer?.Captured is not null)
+        {
+            pointer.Capture(null);
+        }
+
+        _viewModel?.SelectedMonitor?.SaveInputOrder();
     }
 
     private void HotkeyCaptureBox_KeyDown(object? sender, KeyEventArgs e)

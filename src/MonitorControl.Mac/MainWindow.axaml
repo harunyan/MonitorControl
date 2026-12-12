@@ -470,17 +470,29 @@
                                               Margin="0,10,0,0"
                                               HorizontalScrollBarVisibility="Disabled"
                                               VerticalScrollBarVisibility="Auto">
-                                    <ItemsControl ItemsSource="{Binding InputSources}">
+                                    <ItemsControl x:Name="InputSourcesItemsControl" ItemsSource="{Binding InputSources}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:InputSourceItemViewModel">
-                                                <Border CornerRadius="6" Padding="4,3" Margin="0,0,0,4">
+                                                <Border Classes="input-row"
+                                                        Classes.dragging="{Binding IsDragging}"
+                                                        CornerRadius="6"
+                                                        Padding="4,3"
+                                                        Margin="0,0,0,4">
                                                     <Grid ColumnDefinitions="28,52,*,72,72">
-                                                        <TextBlock Grid.Column="0"
-                                                                   Text="⋮⋮"
-                                                                   FontWeight="Bold"
-                                                                   Foreground="{DynamicResource AppSecondaryTextBrush}"
-                                                                   HorizontalAlignment="Center"
-                                                                   VerticalAlignment="Center" />
+                                                        <Border Grid.Column="0"
+                                                                Background="Transparent"
+                                                                Cursor="SizeNorthSouth"
+                                                                ToolTip.Tip="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[InputDragTooltip]}"
+                                                                PointerPressed="InputDragHandle_PointerPressed"
+                                                                PointerMoved="InputDragHandle_PointerMoved"
+                                                                PointerReleased="InputDragHandle_PointerReleased"
+                                                                PointerCaptureLost="InputDragHandle_PointerCaptureLost">
+                                                            <TextBlock Text="⋮⋮"
+                                                                       FontWeight="Bold"
+                                                                       Foreground="{DynamicResource AppSecondaryTextBrush}"
+                                                                       HorizontalAlignment="Center"
+                                                                       VerticalAlignment="Center" />
+                                                        </Border>
                                                         <TextBlock Grid.Column="1"
                                                                    Text="{Binding CodeHex}"
                                                                    Foreground="{DynamicResource AppSecondaryTextBrush}"

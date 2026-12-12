@@ -98,5 +98,10 @@
             <Setter Property="Foreground" Value="#FFFFFF" />
             <Setter Property="BorderBrush" Value="{DynamicResource AppDangerBrush}" />
         </Style>
+
+        <!-- 入力ソース行ドラッグ中ハイライト -->
+        <Style Selector="Border.input-row.dragging">
+            <Setter Property="Background" Value="{DynamicResource AppTileSelectedBackgroundBrush}" />
+        </Style>
     </Application.Styles>
 </Application>
