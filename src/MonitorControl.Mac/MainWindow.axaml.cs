@@ -226,25 +226,26 @@ public partial class MainWindow : Window
         if (sender is Control { DataContext: InputSourceItemViewModel item } control
             && e.GetCurrentPoint(control).Properties.IsLeftButtonPressed)
         {
+            var itemsControl = control.FindAncestorOfType<ItemsControl>();
+            if (itemsControl is null)
+            {
+                return;
+            }
+
             _draggingInputItem = item;
             _draggingInputItem.IsDragging = true;
-            e.Pointer.Capture(control);
+            // 行の Move 時にコンテナが再生成されてもキャプチャが切れないよう、親の ItemsControl でポインターを捕捉する
+            e.Pointer.Capture(itemsControl);
             e.Handled = true;
         }
     }
 
-    private void InputDragHandle_PointerMoved(object? sender, PointerEventArgs e)
+    private void InputSourcesItemsControl_PointerMoved(object? sender, PointerEventArgs e)
     {
         if (_draggingInputItem is null
             || _viewModel is null
-            || sender is not Control control
-            || !e.GetCurrentPoint(control).Properties.IsLeftButtonPressed)
-        {
-            return;
-        }
-
-        var itemsControl = control.FindAncestorOfType<ItemsControl>();
-        if (itemsControl is null)
+            || sender is not ItemsControl itemsControl
+            || !e.GetCurrentPoint(itemsControl).Properties.IsLeftButtonPressed)
         {
             return;
         }
@@ -257,7 +258,7 @@ public partial class MainWindow : Window
             }
 
             var pos = e.GetPosition(container);
-            if (pos.Y >= 0 && pos.Y <= container.Bounds.Height)
+            if (pos.Y >= -2 && pos.Y <= container.Bounds.Height + 2)
             {
                 if (container.DataContext is InputSourceItemViewModel targetItem
                     && !ReferenceEquals(targetItem, _draggingInputItem))
@@ -270,13 +271,18 @@ public partial class MainWindow : Window
         }
     }
 
-    private void InputDragHandle_PointerReleased(object? sender, PointerReleasedEventArgs e)
+    private void InputSourcesItemsControl_PointerReleased(object? sender, PointerReleasedEventArgs e)
     {
+        if (_draggingInputItem is null)
+        {
+            return;
+        }
+
         EndInputDrag(e.Pointer);
         e.Handled = true;
     }
 
-    private void InputDragHandle_PointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+    private void InputSourcesItemsControl_PointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
     {
         EndInputDrag(e.Pointer);
     }
