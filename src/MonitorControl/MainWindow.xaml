@@ -23,11 +23,15 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Windows 11 準拠のモダンタイトルバー -->
-        <ui:TitleBar Grid.Row="0"
-                     Title="{Binding ApplicationTitle}"
-                     ShowMaximize="True"
-                     ShowMinimize="True" />
+        <!-- Windows 11 準拠のモダンタイトルバー（DWM ネイティブボタン使用） -->
+        <Grid Grid.Row="0" Height="32">
+            <TextBlock Text="{Binding ApplicationTitle}"
+                       VerticalAlignment="Center"
+                       Margin="16,0,0,0"
+                       FontSize="12"
+                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                       IsHitTestVisible="False" />
+        </Grid>
 
         <!-- メインコンテンツ領域 -->
         <Grid Grid.Row="1" Margin="24,10,24,20">

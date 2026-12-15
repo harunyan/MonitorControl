@@ -1,6 +1,9 @@
 ﻿using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Shell;
 using MonitorControl.Services;
 using MonitorControl.ViewModels;
 using Wpf.Ui.Appearance;
@@ -29,7 +32,70 @@ public partial class MainWindow : FluentWindow
         InitializeComponent();
 
         RestoreWindowPlacement();
+        SourceInitialized += OnWindowSourceInitialized;
+        Loaded += OnWindowLoaded;
         IsVisibleChanged += OnWindowIsVisibleChanged;
+    }
+
+    private void OnWindowSourceInitialized(object? sender, EventArgs e)
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == nint.Zero)
+        {
+            return;
+        }
+
+        HwndSource.FromHwnd(hwnd)?.AddHook(WindowProcHook);
+        EnsureSystemMenuStyle(hwnd);
+    }
+
+    private void OnWindowLoaded(object sender, RoutedEventArgs e)
+    {
+        if (WindowChrome.GetWindowChrome(this) is { } chrome)
+        {
+            chrome.CaptionHeight = 32;
+            chrome.UseAeroCaptionButtons = true;
+        }
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != nint.Zero)
+        {
+            EnsureSystemMenuStyle(hwnd);
+        }
+    }
+
+    private nint WindowProcHook(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
+    {
+        // FluentWindow / WindowChrome が WS_SYSMENU を外した場合でもタスクバーのシステムメニューを維持する
+        if (msg == WmStyleChanging && wParam == GwlStyle && lParam != nint.Zero)
+        {
+            var styles = Marshal.PtrToStructure<StyleStruct>(lParam);
+            if ((styles.StyleNew & WsSysMenu) == 0)
+            {
+                styles.StyleNew |= WsSysMenu;
+                Marshal.StructureToPtr(styles, lParam, fDeleteOld: false);
+            }
+        }
+
+        return nint.Zero;
+    }
+
+    private static void EnsureSystemMenuStyle(nint hwnd)
+    {
+        var currentStyle = GetWindowLongPtr(hwnd, GwlStyle);
+        var updatedStyle = currentStyle | (nint)WsSysMenu;
+        if (updatedStyle != currentStyle)
+        {
+            _ = SetWindowLongPtr(hwnd, GwlStyle, updatedStyle);
+            _ = SetWindowPos(
+                hwnd,
+                nint.Zero,
+                0,
+                0,
+                0,
+                0,
+                SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
+        }
     }
 
     private void OnWindowIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -293,4 +359,37 @@ public partial class MainWindow : FluentWindow
         parts.Add(key.ToString());
         _viewModel.HotkeySettings.SetCapturedKey(win32Modifiers, vk, string.Join(" + ", parts));
     }
+
+    private const int GwlStyle = -16;
+    private const int WmStyleChanging = 0x007C;
+    private const uint WsSysMenu = 0x00080000;
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoZOrder = 0x0004;
+    private const uint SwpNoActivate = 0x0010;
+    private const uint SwpFrameChanged = 0x0020;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct StyleStruct
+    {
+        public uint StyleOld;
+        public uint StyleNew;
+    }
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern nint GetWindowLongPtr(nint hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    private static extern nint SetWindowLongPtr(nint hWnd, int nIndex, nint dwNewLong);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(
+        nint hWnd,
+        nint hWndInsertAfter,
+        int x,
+        int y,
+        int cx,
+        int cy,
+        uint uFlags);
 }
