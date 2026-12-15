@@ -20,6 +20,7 @@ public partial class MainWindow : FluentWindow
     private readonly ISettingsService _settingsService;
     private InputSourceItemViewModel? _draggingInputItem;
     private bool _allowClose;
+    private bool _suppressInitialMaximize;
 
     /// <summary>
     /// メインウィンドウを初期化し、保存されたウィンドウサイズ・位置の復元およびテーマ監視を行います。
@@ -136,8 +137,14 @@ public partial class MainWindow : FluentWindow
 
         if (windowSettings.IsMaximized)
         {
-            // ハンドル生成後・表示直前に最大化を適用する
-            SourceInitialized += (_, _) => WindowState = WindowState.Maximized;
+            // ハンドル生成後・表示直前に最大化を適用する（--at-cursor 指定時は通常表示を優先）
+            SourceInitialized += (_, _) =>
+            {
+                if (!_suppressInitialMaximize)
+                {
+                    WindowState = WindowState.Maximized;
+                }
+            };
         }
 
         if (windowSettings.MonitorCanvasHeight is double canvasHeight
@@ -160,6 +167,70 @@ public partial class MainWindow : FluentWindow
             && left <= virtualRight - minVisibleMargin
             && top + height >= virtualTop + minVisibleMargin
             && top <= virtualBottom - minVisibleMargin;
+    }
+
+    /// <summary>
+    /// 現在のマウスカーソル近辺（対象モニターの作業領域内）にウィンドウを配置します。
+    /// </summary>
+    public void PlaceNearCursor()
+    {
+        _suppressInitialMaximize = true;
+        if (WindowState != WindowState.Normal)
+        {
+            WindowState = WindowState.Normal;
+        }
+
+        if (!GetCursorPos(out var cursor))
+        {
+            return;
+        }
+
+        var hMonitor = MonitorFromPoint(cursor, MonitorDefaultToNearest);
+        if (hMonitor == nint.Zero)
+        {
+            return;
+        }
+
+        var mi = new MonitorInfoStruct { Size = Marshal.SizeOf<MonitorInfoStruct>() };
+        if (!GetMonitorInfoW(hMonitor, ref mi))
+        {
+            return;
+        }
+
+        uint dpiX = 96;
+        uint dpiY = 96;
+        try
+        {
+            if (GetDpiForMonitor(hMonitor, MdtEffectiveDpi, out var dx, out var dy) == 0 && dx > 0 && dy > 0)
+            {
+                dpiX = dx;
+                dpiY = dy;
+            }
+        }
+        catch
+        {
+            // GetDpiForMonitor 非対応環境では既定 96 DPI を使用
+        }
+
+        var scaleX = dpiX / 96.0;
+        var scaleY = dpiY / 96.0;
+
+        var cursorX = cursor.X / scaleX;
+        var cursorY = cursor.Y / scaleY;
+        var workLeft = mi.Work.Left / scaleX;
+        var workTop = mi.Work.Top / scaleY;
+        var workRight = mi.Work.Right / scaleX;
+        var workBottom = mi.Work.Bottom / scaleY;
+
+        var winWidth = ActualWidth > 0 ? ActualWidth : Width;
+        var winHeight = ActualHeight > 0 ? ActualHeight : Height;
+
+        var maxLeft = Math.Max(workLeft, workRight - winWidth);
+        var maxTop = Math.Max(workTop, workBottom - winHeight);
+
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Left = Math.Clamp(cursorX + 8, workLeft, maxLeft);
+        Top = Math.Clamp(cursorY + 8, workTop, maxTop);
     }
 
     /// <summary>
@@ -368,6 +439,33 @@ public partial class MainWindow : FluentWindow
     private const uint SwpNoZOrder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpFrameChanged = 0x0020;
+    private const uint MonitorDefaultToNearest = 2;
+    private const int MdtEffectiveDpi = 0;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PointStruct
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RectStruct
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfoStruct
+    {
+        public int Size;
+        public RectStruct Monitor;
+        public RectStruct Work;
+        public uint Flags;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct StyleStruct
@@ -392,4 +490,18 @@ public partial class MainWindow : FluentWindow
         int cx,
         int cy,
         uint uFlags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetCursorPos(out PointStruct lpPoint);
+
+    [DllImport("user32.dll")]
+    private static extern nint MonitorFromPoint(PointStruct pt, uint dwFlags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetMonitorInfoW(nint hMonitor, ref MonitorInfoStruct lpmi);
+
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(nint hmonitor, int dpiType, out uint dpiX, out uint dpiY);
 }

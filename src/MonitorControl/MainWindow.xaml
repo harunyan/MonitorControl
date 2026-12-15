@@ -71,7 +71,23 @@
                         <ui:ToggleSwitch Content="{Binding [AutoStartToggle], Source={x:Static svc:LocalizationService.Current}}"
                                          IsChecked="{Binding IsAutoStartEnabled, Mode=TwoWay}"
                                          VerticalAlignment="Center"
-                                         Margin="0,0,16,0" />
+                                         Margin="0,0,14,0" />
+                        <ui:ToggleSwitch Content="{Binding [ContextMenuToggle], Source={x:Static svc:LocalizationService.Current}}"
+                                         ToolTip="{Binding [ContextMenuTooltip], Source={x:Static svc:LocalizationService.Current}}"
+                                         IsChecked="{Binding IsContextMenuEnabled, Mode=TwoWay}"
+                                         VerticalAlignment="Center"
+                                         Margin="0,0,16,0">
+                            <ui:ToggleSwitch.Style>
+                                <Style TargetType="ui:ToggleSwitch" BasedOn="{StaticResource {x:Type ui:ToggleSwitch}}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsContextMenuSupported}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:ToggleSwitch.Style>
+                        </ui:ToggleSwitch>
                         <ui:TextBlock Text="{Binding [ThemeLabel], Source={x:Static svc:LocalizationService.Current}}"
                                       Foreground="{DynamicResource AppSecondaryTextBrush}"
                                       VerticalAlignment="Center"

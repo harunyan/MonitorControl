@@ -39,6 +39,7 @@ public partial class App : Application
         services.AddSingleton<ThemeService>();
         services.AddSingleton<IThemeService>(sp => sp.GetRequiredService<ThemeService>());
         services.AddSingleton<IStartupService, RegistryStartupService>();
+        services.AddSingleton<IContextMenuService, RegistryContextMenuService>();
         services.AddSingleton<IUpdateService, GitHubUpdateService>();
         services.AddSingleton<IDispatcherService, WpfDispatcherService>();
         services.AddSingleton<IDdcCiService, DdcCiService>();
@@ -61,8 +62,13 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        var openAtCursor = e.Args.Any(arg => string.Equals(arg, "--at-cursor", StringComparison.OrdinalIgnoreCase));
+
         _singleInstanceGuard = new SingleInstanceGuard();
-        if (!_singleInstanceGuard.TryAcquire(ActivateExistingWindow))
+        if (!_singleInstanceGuard.TryAcquire(
+                ActivateExistingWindow,
+                ActivateExistingWindowAtCursor,
+                activateAtCursor: openAtCursor))
         {
             // すでに別インスタンスが起動中のため、通知のみ行って終了する
             _singleInstanceGuard.Dispose();
@@ -84,6 +90,12 @@ public partial class App : Application
             registryStartup.SyncRegisteredPathIfEnabled();
         }
 
+        if (_serviceProvider.GetRequiredService<IContextMenuService>() is RegistryContextMenuService registryContextMenu)
+        {
+            registryContextMenu.SyncRegisteredEntryIfEnabled();
+            LocalizationService.Current.LanguageChanged += (_, _) => registryContextMenu.SyncRegisteredEntryIfEnabled();
+        }
+
         var themeService = _serviceProvider.GetRequiredService<ThemeService>();
         themeService.ApplyTheme(settingsService.Current.Theme);
 
@@ -94,13 +106,18 @@ public partial class App : Application
         themeService.AttachWindow(mainWindow);
         MainWindow = mainWindow;
 
-        _trayPopupWindow = new TrayPopupWindow(viewModel, ShowMainWindow);
+        _trayPopupWindow = new TrayPopupWindow(viewModel, () => ShowMainWindow());
         InitializeTrayIcon(viewModel);
 
         // --minimized 指定時はメインウィンドウを開かずタスクトレイにのみ常駐させる
         var startMinimized = e.Args.Any(arg => string.Equals(arg, "--minimized", StringComparison.OrdinalIgnoreCase));
         if (!startMinimized)
         {
+            if (openAtCursor)
+            {
+                mainWindow.PlaceNearCursor();
+            }
+
             mainWindow.Show();
         }
 
@@ -171,12 +188,17 @@ public partial class App : Application
         _taskbarIcon.ForceCreate();
     }
 
-    private void ShowMainWindow()
+    private void ShowMainWindow(bool atCursor = false)
     {
         var window = MainWindow ?? _serviceProvider?.GetService<MainWindow>();
         if (window is null)
         {
             return;
+        }
+
+        if (atCursor && window is MainWindow mw)
+        {
+            mw.PlaceNearCursor();
         }
 
         if (!window.IsVisible)
@@ -216,7 +238,12 @@ public partial class App : Application
     /// </summary>
     private void ActivateExistingWindow()
     {
-        Dispatcher.InvokeAsync(ShowMainWindow);
+        Dispatcher.InvokeAsync(() => ShowMainWindow(atCursor: false));
+    }
+
+    private void ActivateExistingWindowAtCursor()
+    {
+        Dispatcher.InvokeAsync(() => ShowMainWindow(atCursor: true));
     }
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)

@@ -8,10 +8,13 @@ public sealed class SingleInstanceGuard : IDisposable
 {
     private const string MutexName = @"Local\MonitorControl_SingleInstance_Mutex";
     private const string ActivateEventName = @"Local\MonitorControl_ActivateWindow_Event";
+    private const string ActivateAtCursorEventName = @"Local\MonitorControl_ActivateWindowAtCursor_Event";
 
     private Mutex? _mutex;
     private EventWaitHandle? _activateEvent;
+    private EventWaitHandle? _activateAtCursorEvent;
     private RegisteredWaitHandle? _waitHandle;
+    private RegisteredWaitHandle? _cursorWaitHandle;
     private bool _ownsMutex;
     private bool _disposed;
 
@@ -19,7 +22,10 @@ public sealed class SingleInstanceGuard : IDisposable
     /// 単一インスタンスのロック取得を試みます。
     /// すでに別インスタンスが起動中の場合は、既存側へ再表示シグナルを送り false を返します。
     /// </summary>
-    public bool TryAcquire(Action onActivateRequested)
+    public bool TryAcquire(
+        Action onActivateRequested,
+        Action? onActivateAtCursorRequested = null,
+        bool activateAtCursor = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
@@ -29,8 +35,19 @@ public sealed class SingleInstanceGuard : IDisposable
             _mutex.Dispose();
             _mutex = null;
 
-            // 既存インスタンスへウィンドウ再表示を通知する
-            if (EventWaitHandle.TryOpenExisting(ActivateEventName, out var existingEvent))
+            var targetEventName = activateAtCursor ? ActivateAtCursorEventName : ActivateEventName;
+            if (EventWaitHandle.TryOpenExisting(targetEventName, out var targetEvent))
+            {
+                using (targetEvent)
+                {
+                    targetEvent.Set();
+                }
+
+                return false;
+            }
+
+            // 既存インスタンスへ通常のウィンドウ再表示を通知する
+            if (activateAtCursor && EventWaitHandle.TryOpenExisting(ActivateEventName, out var existingEvent))
             {
                 using (existingEvent)
                 {
@@ -60,6 +77,24 @@ public sealed class SingleInstanceGuard : IDisposable
             millisecondsTimeOutInterval: Timeout.Infinite,
             executeOnlyOnce: false);
 
+        _activateAtCursorEvent = new EventWaitHandle(
+            initialState: false,
+            EventResetMode.AutoReset,
+            ActivateAtCursorEventName);
+
+        _cursorWaitHandle = ThreadPool.RegisterWaitForSingleObject(
+            _activateAtCursorEvent,
+            (_, timedOut) =>
+            {
+                if (!timedOut && !_disposed)
+                {
+                    (onActivateAtCursorRequested ?? onActivateRequested)();
+                }
+            },
+            state: null,
+            millisecondsTimeOutInterval: Timeout.Infinite,
+            executeOnlyOnce: false);
+
         return true;
     }
 
@@ -76,8 +111,14 @@ public sealed class SingleInstanceGuard : IDisposable
         _waitHandle?.Unregister(null);
         _waitHandle = null;
 
+        _cursorWaitHandle?.Unregister(null);
+        _cursorWaitHandle = null;
+
         _activateEvent?.Dispose();
         _activateEvent = null;
+
+        _activateAtCursorEvent?.Dispose();
+        _activateAtCursorEvent = null;
 
         if (_mutex is not null)
         {

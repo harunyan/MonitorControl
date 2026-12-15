@@ -75,6 +75,7 @@ public partial class App : Application
         services.AddSingleton<ISettingsService, JsonSettingsService>();
         services.AddSingleton<IThemeService, AvaloniaThemeService>();
         services.AddSingleton<IStartupService, MacStartupService>();
+        services.AddSingleton<IContextMenuService, StubContextMenuService>();
         services.AddSingleton<IUpdateService, GitHubUpdateService>();
         services.AddSingleton<IDispatcherService, AvaloniaDispatcherService>();
         services.AddSingleton<IDdcCiService, MacDdcCiService>();

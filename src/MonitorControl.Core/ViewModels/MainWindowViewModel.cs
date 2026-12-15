@@ -58,8 +58,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly IDispatcherService _dispatcherService;
     private readonly IHdrService? _hdrService;
     private readonly IDisplayPowerService? _displayPowerService;
+    private readonly IContextMenuService? _contextMenuService;
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
     private bool _isInitializingAutoStart = true;
+    private bool _isInitializingContextMenu = true;
     private bool _isInitializingLanguage = true;
     private bool _isInitializingTheme = true;
     private DateTimeOffset _lastUpdateCheck = DateTimeOffset.MinValue;
@@ -97,6 +99,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     private bool _isAutoStartEnabled;
+
+    /// <summary>
+    /// デスクトップ等の右クリックメニューへの登録が有効かどうか。
+    /// </summary>
+    [ObservableProperty]
+    private bool _isContextMenuEnabled;
 
     /// <summary>
     /// ディスプレイ情報の読み込み中かどうか。
@@ -183,6 +191,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public bool IsDisplayPowerOffSupported => _displayPowerService?.IsSupported == true;
 
     /// <summary>
+    /// 右クリックメニューへの登録機能が利用可能かどうか。
+    /// </summary>
+    public bool IsContextMenuSupported => _contextMenuService?.IsSupported == true;
+
+    /// <summary>
     /// MainWindowViewModel を初期化します。
     /// </summary>
     public MainWindowViewModel(
@@ -196,7 +209,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IDispatcherService dispatcherService,
         HotkeySettingsViewModel hotkeySettings,
         IHdrService? hdrService = null,
-        IDisplayPowerService? displayPowerService = null)
+        IDisplayPowerService? displayPowerService = null,
+        IContextMenuService? contextMenuService = null)
     {
         _monitorService = monitorService;
         _ddcCiService = ddcCiService;
@@ -208,6 +222,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _dispatcherService = dispatcherService;
         _hdrService = hdrService;
         _displayPowerService = displayPowerService;
+        _contextMenuService = contextMenuService;
         HotkeySettings = hotkeySettings;
 
         _statusMessage = LocalizationService.Current["DetectingStatus"];
@@ -221,6 +236,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         _isAutoStartEnabled = _startupService.IsEnabled;
         _isInitializingAutoStart = false;
+
+        _isContextMenuEnabled = _contextMenuService?.IsEnabled ?? false;
+        _isInitializingContextMenu = false;
 
         LocalizationService.Current.LanguageChanged += OnLanguageChanged;
         _monitorService.MonitorsChanged += OnMonitorsChanged;
@@ -304,6 +322,27 @@ public sealed partial class MainWindowViewModel : ObservableObject
             _isInitializingAutoStart = true;
             IsAutoStartEnabled = !value;
             _isInitializingAutoStart = false;
+        }
+    }
+
+    partial void OnIsContextMenuEnabledChanged(bool value)
+    {
+        if (_isInitializingContextMenu || _contextMenuService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _contextMenuService.SetEnabled(value);
+            StatusMessage = LocalizationService.Current[value ? "ContextMenuEnabled" : "ContextMenuDisabled"];
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = LocalizationService.Current.Format("ContextMenuError", ex.Message);
+            _isInitializingContextMenu = true;
+            IsContextMenuEnabled = !value;
+            _isInitializingContextMenu = false;
         }
     }
 

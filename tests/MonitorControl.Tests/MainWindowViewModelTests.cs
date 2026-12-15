@@ -226,13 +226,35 @@ public sealed class MainWindowViewModelTests
         Assert.False(vm.MoveSelectedMonitorLaterCommand.CanExecute(null));
     }
 
+    [Fact]
+    public async Task ContextMenuToggle_UpdatesServiceAndRevertsOnError()
+    {
+        var contextMenu = new FakeContextMenuService();
+        var monitorService = new FakeMonitorService([]);
+        var vm = CreateViewModel(monitorService, contextMenuService: contextMenu);
+        await Task.Delay(30);
+
+        Assert.True(vm.IsContextMenuSupported);
+        Assert.False(vm.IsContextMenuEnabled);
+
+        vm.IsContextMenuEnabled = true;
+        Assert.True(contextMenu.IsEnabled);
+        Assert.Equal(LocalizationService.Current["ContextMenuEnabled"], vm.StatusMessage);
+
+        contextMenu.ThrowOnSet = true;
+        vm.IsContextMenuEnabled = false;
+        Assert.True(vm.IsContextMenuEnabled);
+        Assert.Contains("Registry error", vm.StatusMessage);
+    }
+
     private static MainWindowViewModel CreateViewModel(
         FakeMonitorService monitorService,
         FakeSettingsService? settingsService = null,
         FakeDdcCiService? ddcCiService = null,
         FakeThemeService? themeService = null,
         FakeStartupService? startupService = null,
-        FakeUpdateService? updateService = null)
+        FakeUpdateService? updateService = null,
+        FakeContextMenuService? contextMenuService = null)
     {
         var settings = settingsService ?? new FakeSettingsService();
         var ddc = ddcCiService ?? new FakeDdcCiService();
@@ -256,7 +278,8 @@ public sealed class MainWindowViewModelTests
             startup,
             update,
             dispatcher,
-            hotkeySettings);
+            hotkeySettings,
+            contextMenuService: contextMenuService);
     }
 
     private static DisplayMonitorInfo CreateMonitor(
@@ -439,5 +462,22 @@ public sealed class MainWindowViewModelTests
     {
         public void ShowLevel(string monitorName, string actionLabel, double value, OsdIconKind iconKind, MonitorBounds targetBounds) { }
         public void ShowInputSwitch(string monitorName, string inputName, MonitorBounds targetBounds) { }
+    }
+
+    private sealed class FakeContextMenuService : IContextMenuService
+    {
+        public bool IsSupported => true;
+        public bool IsEnabled { get; private set; }
+        public bool ThrowOnSet { get; set; }
+
+        public void SetEnabled(bool enabled)
+        {
+            if (ThrowOnSet)
+            {
+                throw new InvalidOperationException("Registry error");
+            }
+
+            IsEnabled = enabled;
+        }
     }
 }
