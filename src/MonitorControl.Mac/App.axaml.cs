@@ -45,10 +45,27 @@ public partial class App : Application
             var viewModel = _serviceProvider.GetRequiredService<MainWindowViewModel>();
             viewModel.ExitForUpdateRequested += (_, _) => ExitApplication(desktop);
 
+            desktop.ShutdownRequested += (_, _) =>
+            {
+                // OS 再起動・シャットダウン・Cmd+Q 等による終了要求時はキャンセルせずクリーンアップして終了する
+                _isExplicitExit = true;
+                _mainWindow?.SaveWindowPlacement();
+                _trayIcon?.Dispose();
+                _trayIcon = null;
+                _serviceProvider?.Dispose();
+                _serviceProvider = null;
+            };
+
             _mainWindow = new MainWindow(viewModel, settingsService);
             _mainWindow.Closing += (_, e) =>
             {
                 _mainWindow.SaveWindowPlacement();
+                if (e.CloseReason is WindowCloseReason.OSShutdown or WindowCloseReason.ApplicationShutdown)
+                {
+                    _isExplicitExit = true;
+                    return;
+                }
+
                 if (!_isExplicitExit)
                 {
                     // 閉じるボタンでは終了せずメニューバー / トレイへ格納する
@@ -141,7 +158,9 @@ public partial class App : Application
         _isExplicitExit = true;
         _mainWindow?.SaveWindowPlacement();
         _trayIcon?.Dispose();
+        _trayIcon = null;
         _serviceProvider?.Dispose();
+        _serviceProvider = null;
         desktop.Shutdown();
     }
 }
