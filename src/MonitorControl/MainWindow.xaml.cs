@@ -21,6 +21,9 @@ public partial class MainWindow : FluentWindow
     private InputSourceItemViewModel? _draggingInputItem;
     private bool _allowClose;
     private bool _suppressInitialMaximize;
+    private bool _isUpdatingChrome;
+    private DependencyPropertyDescriptor? _windowChromeDescriptor;
+    private CancellationTokenSource? _iconClickCts;
 
     /// <summary>
     /// メインウィンドウを初期化し、保存されたウィンドウサイズ・位置の復元およびテーマ監視を行います。
@@ -35,7 +38,19 @@ public partial class MainWindow : FluentWindow
         RestoreWindowPlacement();
         SourceInitialized += OnWindowSourceInitialized;
         Loaded += OnWindowLoaded;
+        StateChanged += (_, _) => ApplyNativeCaptionChrome();
         IsVisibleChanged += OnWindowIsVisibleChanged;
+
+        _windowChromeDescriptor = DependencyPropertyDescriptor.FromProperty(WindowChrome.WindowChromeProperty, typeof(Window));
+        _windowChromeDescriptor?.AddValueChanged(this, OnWindowChromeChanged);
+        Closed += (_, _) =>
+        {
+            _iconClickCts?.Cancel();
+            _iconClickCts?.Dispose();
+            _iconClickCts = null;
+            _windowChromeDescriptor?.RemoveValueChanged(this, OnWindowChromeChanged);
+            _windowChromeDescriptor = null;
+        };
     }
 
     private void OnWindowSourceInitialized(object? sender, EventArgs e)
@@ -47,21 +62,103 @@ public partial class MainWindow : FluentWindow
         }
 
         HwndSource.FromHwnd(hwnd)?.AddHook(WindowProcHook);
-        EnsureSystemMenuStyle(hwnd);
+        ApplyNativeCaptionChrome();
     }
 
     private void OnWindowLoaded(object sender, RoutedEventArgs e)
     {
-        if (WindowChrome.GetWindowChrome(this) is { } chrome)
+        ApplyNativeCaptionChrome();
+    }
+
+    private async void TitleBarIcon_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+
+        if (e.ClickCount >= 2)
         {
-            chrome.CaptionHeight = 32;
-            chrome.UseAeroCaptionButtons = true;
+            _iconClickCts?.Cancel();
+            Close();
+            return;
         }
 
-        var hwnd = new WindowInteropHelper(this).Handle;
-        if (hwnd != nint.Zero)
+        _iconClickCts?.Cancel();
+        _iconClickCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _iconClickCts = cts;
+
+        try
         {
-            EnsureSystemMenuStyle(hwnd);
+            await Task.Delay(220, cts.Token);
+            if (!cts.IsCancellationRequested)
+            {
+                ShowTitleBarSystemMenu();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // ダブルクリック等でキャンセルされた場合はメニューを表示しない
+        }
+    }
+
+    private void TitleBarIcon_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        _iconClickCts?.Cancel();
+        ShowTitleBarSystemMenu();
+    }
+
+    private void ShowTitleBarSystemMenu()
+    {
+        var screenPoint = PointToScreen(new Point(10, 32));
+        if (PresentationSource.FromVisual(this)?.CompositionTarget is { } target)
+        {
+            // SystemCommands.ShowSystemMenu は論理ピクセル座標を期待するため変換する
+            var transform = target.TransformFromDevice;
+            var logicalPoint = transform.Transform(screenPoint);
+            SystemCommands.ShowSystemMenu(this, logicalPoint);
+            return;
+        }
+
+        SystemCommands.ShowSystemMenu(this, screenPoint);
+    }
+
+    private void OnWindowChromeChanged(object? sender, EventArgs e)
+    {
+        ApplyNativeCaptionChrome();
+    }
+
+    private void ApplyNativeCaptionChrome()
+    {
+        if (_isUpdatingChrome)
+        {
+            return;
+        }
+
+        _isUpdatingChrome = true;
+        try
+        {
+            if (WindowChrome.GetWindowChrome(this) is { } chrome)
+            {
+                if (Math.Abs(chrome.CaptionHeight - 32) > 0.1)
+                {
+                    chrome.CaptionHeight = 32;
+                }
+
+                if (!chrome.UseAeroCaptionButtons)
+                {
+                    chrome.UseAeroCaptionButtons = true;
+                }
+            }
+
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd != nint.Zero)
+            {
+                EnsureSystemMenuStyle(hwnd);
+            }
+        }
+        finally
+        {
+            _isUpdatingChrome = false;
         }
     }
 
@@ -103,6 +200,8 @@ public partial class MainWindow : FluentWindow
     {
         if (IsVisible)
         {
+            ApplyNativeCaptionChrome();
+            _ = Dispatcher.BeginInvoke(ApplyNativeCaptionChrome, System.Windows.Threading.DispatcherPriority.Loaded);
             _ = _viewModel.CheckForUpdateIfNeededAsync();
         }
     }

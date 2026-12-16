@@ -23,14 +23,27 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Windows 11 準拠のモダンタイトルバー（DWM ネイティブボタン使用） -->
+        <!-- Windows 11 準拠のモダンタイトルバー（DWM ネイティブボタン＋左端アプリアイコン使用） -->
         <Grid Grid.Row="0" Height="32">
-            <TextBlock Text="{Binding ApplicationTitle}"
-                       VerticalAlignment="Center"
-                       Margin="16,0,0,0"
-                       FontSize="12"
-                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                       IsHitTestVisible="False" />
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                <Border Width="22"
+                        Height="22"
+                        Background="Transparent"
+                        WindowChrome.IsHitTestVisibleInChrome="True"
+                        MouseLeftButtonDown="TitleBarIcon_MouseLeftButtonDown"
+                        MouseRightButtonUp="TitleBarIcon_MouseRightButtonUp">
+                    <Image Source="pack://application:,,,/Assets/app.ico"
+                           Width="16"
+                           Height="16"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
+                </Border>
+                <TextBlock Text="{Binding ApplicationTitle}"
+                           VerticalAlignment="Center"
+                           Margin="6,0,0,0"
+                           FontSize="12"
+                           Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                           IsHitTestVisible="False" />
+            </StackPanel>
         </Grid>
 
         <!-- メインコンテンツ領域 -->
