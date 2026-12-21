@@ -109,6 +109,18 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
     [ObservableProperty]
     private string _statusMessage = string.Empty;
 
+    [ObservableProperty]
+    private bool _applyTargetBrightness = true;
+
+    [ObservableProperty]
+    private int _targetBrightnessValue = 50;
+
+    [ObservableProperty]
+    private bool _applyTargetContrast = true;
+
+    [ObservableProperty]
+    private int _targetContrastValue = 50;
+
     /// <summary>選択可能なアクション一覧。</summary>
     public IReadOnlyList<HotkeyActionOption> ActionOptions { get; } = BuildActionOptions();
 
@@ -120,6 +132,7 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
             new(HotkeyActionType.BrightnessDown, "ActionBrightnessDown"),
             new(HotkeyActionType.ContrastUp, "ActionContrastUp"),
             new(HotkeyActionType.ContrastDown, "ActionContrastDown"),
+            new(HotkeyActionType.SetBrightnessAndContrast, "ActionSetBrightnessAndContrast"),
             new(HotkeyActionType.SwitchInput, "ActionSwitchInput"),
             new(HotkeyActionType.CycleInput, "ActionCycleInput")
         };
@@ -164,6 +177,10 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
     public bool IsAllMonitorsSwitchInput =>
         SelectedActionOption.Action == HotkeyActionType.SwitchInput
         && SelectedTargetOption?.MonitorId is null;
+
+    /// <summary>輝度・コントラストの固定値設定UIを表示するかどうか。</summary>
+    public bool IsSetBrightnessContrastAction =>
+        SelectedActionOption.Action == HotkeyActionType.SetBrightnessAndContrast;
 
     /// <summary>
     /// HotkeySettingsViewModel を初期化し、保存済みホットキーをシステムへ登録します。
@@ -285,6 +302,12 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
             }
         }
 
+        if (IsSetBrightnessContrastAction && !ApplyTargetBrightness && !ApplyTargetContrast)
+        {
+            StatusMessage = LocalizationService.Current["HotkeyPromptNeedBrightnessOrContrast"];
+            return;
+        }
+
         var binding = new HotkeyBinding
         {
             Modifiers = CapturedModifiers,
@@ -297,6 +320,12 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
             StepPercent = SelectedStepPercent,
             TargetInputCode = IsSingleMonitorSwitchInput ? SelectedInputOption?.Code : null,
             TargetInputsByMonitor = targetMap,
+            TargetBrightness = IsSetBrightnessContrastAction && ApplyTargetBrightness
+                ? Math.Clamp(TargetBrightnessValue, 0, 100)
+                : null,
+            TargetContrast = IsSetBrightnessContrastAction && ApplyTargetContrast
+                ? Math.Clamp(TargetContrastValue, 0, 100)
+                : null,
             IsEnabled = true
         };
 
@@ -340,6 +369,7 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(IsStepAction));
         OnPropertyChanged(nameof(IsSingleMonitorSwitchInput));
         OnPropertyChanged(nameof(IsAllMonitorsSwitchInput));
+        OnPropertyChanged(nameof(IsSetBrightnessContrastAction));
         RefreshInputOptions();
     }
 
@@ -438,11 +468,28 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
         }
 
         var isBrightnessAction = binding.Action is HotkeyActionType.BrightnessUp or HotkeyActionType.BrightnessDown;
+        var isSetValuesAction = binding.Action == HotkeyActionType.SetBrightnessAndContrast;
         var isHdrAction = binding.Action == HotkeyActionType.ToggleHdr;
 
+        bool IsMonitorEligible(MonitorItemViewModel m)
+        {
+            if (isHdrAction)
+            {
+                return m.IsHdrSupported;
+            }
+
+            if (isSetValuesAction)
+            {
+                return (binding.TargetBrightness.HasValue && m.IsBrightnessSupported)
+                    || (binding.TargetContrast.HasValue && m.IsContrastSupported);
+            }
+
+            return isBrightnessAction ? m.IsBrightnessSupported : m.IsDdcSupported;
+        }
+
         var targets = string.IsNullOrEmpty(binding.TargetMonitorId)
-            ? _availableMonitors.Where(m => isHdrAction ? m.IsHdrSupported : (isBrightnessAction ? m.IsBrightnessSupported : m.IsDdcSupported)).ToList()
-            : _availableMonitors.Where(m => m.Id == binding.TargetMonitorId && (isHdrAction ? m.IsHdrSupported : (isBrightnessAction ? m.IsBrightnessSupported : m.IsDdcSupported))).ToList();
+            ? _availableMonitors.Where(IsMonitorEligible).ToList()
+            : _availableMonitors.Where(m => m.Id == binding.TargetMonitorId && IsMonitorEligible(m)).ToList();
 
         if (targets.Count == 0)
         {
@@ -472,6 +519,54 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
             case HotkeyActionType.ToggleHdr:
                 await ToggleHdrAsync(targets);
                 break;
+
+            case HotkeyActionType.SetBrightnessAndContrast:
+                SetBrightnessAndContrast(binding, targets);
+                break;
+        }
+    }
+
+    private void SetBrightnessAndContrast(HotkeyBinding binding, IReadOnlyList<MonitorItemViewModel> targets)
+    {
+        foreach (var monitor in targets)
+        {
+            if (binding.TargetBrightness is int targetB && monitor.IsBrightnessSupported)
+            {
+                var unit = monitor.BrightnessStep;
+                var next = Math.Clamp(Math.Round(targetB / unit) * unit, 0.0, 100.0);
+                monitor.Brightness = next;
+            }
+
+            if (binding.TargetContrast is int targetC && monitor.IsContrastSupported)
+            {
+                monitor.Contrast = Math.Clamp(targetC, 0, 100);
+            }
+        }
+
+        var osdTarget = targets.FirstOrDefault(m => m.IsPrimary) ?? targets[0];
+        var label = targets.Count > 1 ? LocalizationService.Current["OsdAllMonitors"] : osdTarget.FriendlyName;
+
+        if (binding.TargetBrightness.HasValue && !binding.TargetContrast.HasValue)
+        {
+            _osdService.ShowLevel(
+                label,
+                LocalizationService.Current["BrightnessLabel"],
+                osdTarget.Brightness,
+                OsdIconKind.Brightness,
+                osdTarget.Info.Bounds);
+        }
+        else if (!binding.TargetBrightness.HasValue && binding.TargetContrast.HasValue)
+        {
+            _osdService.ShowLevel(
+                label,
+                LocalizationService.Current["ContrastLabel"],
+                osdTarget.Contrast,
+                OsdIconKind.Contrast,
+                osdTarget.Info.Bounds);
+        }
+        else
+        {
+            _osdService.ShowInputSwitch(label, FormatSetBrightnessAndContrastAction(binding), osdTarget.Info.Bounds);
         }
     }
 
@@ -632,7 +727,19 @@ public sealed partial class HotkeySettingsViewModel : ObservableObject
             HotkeyActionType.CycleInput => LocalizationService.Current["ActionCycleInput"],
             HotkeyActionType.ToggleHdr => LocalizationService.Current["ActionToggleHdr"],
             HotkeyActionType.TurnOffDisplays => LocalizationService.Current["ActionTurnOffDisplays"],
+            HotkeyActionType.SetBrightnessAndContrast => FormatSetBrightnessAndContrastAction(binding),
             _ => binding.Action.ToString()
+        };
+    }
+
+    private static string FormatSetBrightnessAndContrastAction(HotkeyBinding binding)
+    {
+        return (binding.TargetBrightness, binding.TargetContrast) switch
+        {
+            (int b, int c) => LocalizationService.Current.Format("ActionFormatSetBrightnessAndContrast", b, c),
+            (int b, null) => LocalizationService.Current.Format("ActionFormatSetBrightness", b),
+            (null, int c) => LocalizationService.Current.Format("ActionFormatSetContrast", c),
+            _ => LocalizationService.Current["ActionSetBrightnessAndContrast"]
         };
     }
 

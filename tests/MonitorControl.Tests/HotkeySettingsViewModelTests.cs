@@ -264,6 +264,90 @@ public sealed class HotkeySettingsViewModelTests
         await Task.Delay(20);
     }
 
+    [Fact]
+    public async Task SetBrightnessAndContrast_AppliesSpecifiedValuesToTargetMonitor()
+    {
+        var hotkeySvc = new FakeHotkeyService();
+        var settings = new FakeSettingsService();
+        var osd = new FakeOsdService();
+        var ddc = new FakeDdcCiService();
+        var wmi = new FakeWmiBrightnessService();
+
+        var mon1 = new MonitorItemViewModel(new DisplayMonitorInfo
+        {
+            Index = 1,
+            Id = "MON-1",
+            DeviceName = @"\\.\DISPLAY1",
+            FriendlyName = "Display 1",
+            PhysicalDescription = "Display 1",
+            MonitorHandle = 1,
+            PhysicalMonitorIndex = 0,
+            Bounds = new MonitorBounds(0, 0, 1920, 1080),
+            IsPrimary = true,
+            IsDdcSupported = true,
+            Brightness = new VcpFeatureValue(VcpCode.Brightness, 80, 100, true),
+            Contrast = new VcpFeatureValue(VcpCode.Contrast, 80, 100, true)
+        }, ddc, wmi, settings) { Index = 1 };
+
+        var mon2 = new MonitorItemViewModel(new DisplayMonitorInfo
+        {
+            Index = 2,
+            Id = "MON-2",
+            DeviceName = @"\\.\DISPLAY2",
+            FriendlyName = "Display 2",
+            PhysicalDescription = "Display 2",
+            MonitorHandle = 2,
+            PhysicalMonitorIndex = 0,
+            Bounds = new MonitorBounds(1920, 0, 1920, 1080),
+            IsPrimary = false,
+            IsDdcSupported = true,
+            Brightness = new VcpFeatureValue(VcpCode.Brightness, 90, 100, true),
+            Contrast = new VcpFeatureValue(VcpCode.Contrast, 90, 100, true)
+        }, ddc, wmi, settings) { Index = 2 };
+
+        var vm = new HotkeySettingsViewModel(hotkeySvc, settings, osd, new ImmediateDispatcherService());
+        vm.UpdateMonitors([mon1, mon2]);
+
+        vm.SelectedTargetOption = vm.TargetOptions.First(t => t.MonitorId == "MON-1");
+        vm.SelectedActionOption = vm.ActionOptions.First(a => a.Action == HotkeyActionType.SetBrightnessAndContrast);
+        Assert.True(vm.IsSetBrightnessContrastAction);
+
+        // 両方無効時は追加できない
+        vm.ApplyTargetBrightness = false;
+        vm.ApplyTargetContrast = false;
+        vm.SetCapturedKey(0x0002, 0x35, "Ctrl + 5");
+        await vm.AddHotkeyCommand.ExecuteAsync(null);
+        Assert.Empty(vm.Hotkeys);
+
+        // 輝度 35%・コントラスト 65% で登録して実行
+        vm.ApplyTargetBrightness = true;
+        vm.TargetBrightnessValue = 35;
+        vm.ApplyTargetContrast = true;
+        vm.TargetContrastValue = 65;
+        await vm.AddHotkeyCommand.ExecuteAsync(null);
+        Assert.Single(vm.Hotkeys);
+
+        vm.TestHotkeyCommand.Execute(vm.Hotkeys[0]);
+        await Task.Delay(30);
+
+        Assert.Equal(35, mon1.Brightness);
+        Assert.Equal(65, mon1.Contrast);
+        Assert.Equal(90, mon2.Brightness);
+        Assert.Equal(90, mon2.Contrast);
+
+        // コントラストのみ変更するホットキー
+        vm.ApplyTargetBrightness = false;
+        vm.ApplyTargetContrast = true;
+        vm.TargetContrastValue = 40;
+        vm.SetCapturedKey(0x0002, 0x36, "Ctrl + 6");
+        await vm.AddHotkeyCommand.ExecuteAsync(null);
+        vm.TestHotkeyCommand.Execute(vm.Hotkeys[1]);
+        await Task.Delay(30);
+        Assert.Equal(35, mon1.Brightness);
+        Assert.Equal(40, mon1.Contrast);
+        Assert.Equal(OsdIconKind.Contrast, osd.LastLevelIcon);
+    }
+
     private sealed class ImmediateDispatcherService : IDispatcherService
     {
         public void InvokeAsync(Func<Task> action) => _ = action();

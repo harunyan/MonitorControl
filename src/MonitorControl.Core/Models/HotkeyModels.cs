@@ -27,7 +27,10 @@ public enum HotkeyActionType
     ToggleHdr,
 
     /// <summary>すべてのディスプレイを省電力モード（画面 OFF）にする。</summary>
-    TurnOffDisplays
+    TurnOffDisplays,
+
+    /// <summary>指定した輝度・コントラスト値へ設定する。</summary>
+    SetBrightnessAndContrast
 }
 
 /// <summary>
@@ -61,6 +64,12 @@ public sealed class HotkeyBinding
 
     /// <summary>全モニター一括入力切替時のモニター ID ごとの入力コードマップ。</summary>
     public Dictionary<string, uint?> TargetInputsByMonitor { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>固定設定アクション時の目標輝度（0〜100%、null は変更しない）。</summary>
+    public int? TargetBrightness { get; set; }
+
+    /// <summary>固定設定アクション時の目標コントラスト（0〜100%、null は変更しない）。</summary>
+    public int? TargetContrast { get; set; }
 
     /// <summary>このショートカットが有効かどうか。</summary>
     public bool IsEnabled { get; set; } = true;

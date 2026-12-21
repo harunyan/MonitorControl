@@ -144,6 +144,17 @@ public sealed class GitHubUpdateServiceTests
         var winScript = GitHubUpdateService.BuildWindowsUpdaterScript(123, @"C:\src'dir", @"C:\dst'dir", @"C:\dst'dir\MonitorControl.exe", @"C:\tmp");
         Assert.Contains("Wait-Process -Id 123", winScript);
         Assert.Contains(@"C:\src''dir", winScript);
+        Assert.DoesNotContain(@"MonitorControl.exe' -Force", winScript);
+
+        var winMigrateScript = GitHubUpdateService.BuildWindowsUpdaterScript(
+            123,
+            @"C:\src",
+            @"C:\dst",
+            @"C:\dst\MoniCon.exe",
+            @"C:\tmp",
+            @"C:\dst\MonitorControl.exe");
+        Assert.Contains(@"Remove-Item -Path 'C:\dst\MonitorControl.exe' -Force", winMigrateScript);
+        Assert.Contains(@"Start-Process -FilePath 'C:\dst\MoniCon.exe'", winMigrateScript);
 
         var macAppScript = GitHubUpdateService.BuildMacAppUpdaterScript(456, "/tmp/src'app", "/Applications/MonitorControl.app", "/tmp/work");
         Assert.Contains("kill -0 456", macAppScript);

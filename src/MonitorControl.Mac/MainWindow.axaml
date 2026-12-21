@@ -665,6 +665,48 @@
                         </ItemsControl>
                     </StackPanel>
 
+                    <!-- 輝度・コントラストの固定値設定 -->
+                    <StackPanel Grid.Row="2" Margin="0,12,0,0" IsVisible="{Binding IsSetBrightnessContrastAction}" Spacing="8">
+                        <Grid ColumnDefinitions="180,*,52">
+                            <CheckBox Grid.Column="0"
+                                      Content="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[HotkeySetBrightnessLabel]}"
+                                      IsChecked="{Binding ApplyTargetBrightness, Mode=TwoWay}"
+                                      VerticalAlignment="Center" />
+                            <Slider Grid.Column="1"
+                                    Minimum="0"
+                                    Maximum="100"
+                                    TickFrequency="1"
+                                    IsSnapToTickEnabled="True"
+                                    IsEnabled="{Binding ApplyTargetBrightness}"
+                                    Value="{Binding TargetBrightnessValue, Mode=TwoWay}"
+                                    VerticalAlignment="Center"
+                                    Margin="10,0" />
+                            <TextBlock Grid.Column="2"
+                                       Text="{Binding TargetBrightnessValue, StringFormat={}{0}%}"
+                                       VerticalAlignment="Center"
+                                       HorizontalAlignment="Right" />
+                        </Grid>
+                        <Grid ColumnDefinitions="180,*,52">
+                            <CheckBox Grid.Column="0"
+                                      Content="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[HotkeySetContrastLabel]}"
+                                      IsChecked="{Binding ApplyTargetContrast, Mode=TwoWay}"
+                                      VerticalAlignment="Center" />
+                            <Slider Grid.Column="1"
+                                    Minimum="0"
+                                    Maximum="100"
+                                    TickFrequency="1"
+                                    IsSnapToTickEnabled="True"
+                                    IsEnabled="{Binding ApplyTargetContrast}"
+                                    Value="{Binding TargetContrastValue, Mode=TwoWay}"
+                                    VerticalAlignment="Center"
+                                    Margin="10,0" />
+                            <TextBlock Grid.Column="2"
+                                       Text="{Binding TargetContrastValue, StringFormat={}{0}%}"
+                                       VerticalAlignment="Center"
+                                       HorizontalAlignment="Right" />
+                        </Grid>
+                    </StackPanel>
+
                     <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
                         <TextBlock Grid.Column="0"
                                    Text="{Binding StatusMessage}"

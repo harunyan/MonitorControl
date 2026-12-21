@@ -108,10 +108,12 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         }
 
         var currentExePath = Environment.ProcessPath;
+        var currentFileName = Path.GetFileName(currentExePath);
         if (string.IsNullOrWhiteSpace(currentExePath)
-            || !string.Equals(Path.GetFileName(currentExePath), "MonitorControl.exe", StringComparison.OrdinalIgnoreCase))
+            || (!string.Equals(currentFileName, "MonitorControl.exe", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(currentFileName, "MoniCon.exe", StringComparison.OrdinalIgnoreCase)))
         {
-            throw new InvalidOperationException("更新対象はビルド済みの MonitorControl.exe のみ対応しています。");
+            throw new InvalidOperationException("更新対象はビルド済みの MonitorControl.exe または MoniCon.exe のみ対応しています。");
         }
 
         var installDir = Path.GetDirectoryName(currentExePath)
@@ -132,16 +134,20 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         progress?.Report(LocalizationService.Current["UpdateExtracting"]);
         ZipFile.ExtractToDirectory(zipPath, extractDir, overwriteFiles: true);
 
-        var extractedExe = Directory.EnumerateFiles(extractDir, "MonitorControl.exe", SearchOption.AllDirectories)
-            .FirstOrDefault();
+        var extractedExe = Directory.EnumerateFiles(extractDir, "MoniCon.exe", SearchOption.AllDirectories).FirstOrDefault()
+            ?? Directory.EnumerateFiles(extractDir, "MonitorControl.exe", SearchOption.AllDirectories).FirstOrDefault();
         if (extractedExe is null)
         {
-            throw new InvalidDataException("更新パッケージ内に MonitorControl.exe が見つかりませんでした。");
+            throw new InvalidDataException("更新パッケージ内に MoniCon.exe または MonitorControl.exe が見つかりませんでした。");
         }
 
         var sourceDir = Path.GetDirectoryName(extractedExe)!;
+        var targetExePath = Path.Combine(installDir, Path.GetFileName(extractedExe));
+        var legacyExePath = !string.Equals(currentExePath, targetExePath, StringComparison.OrdinalIgnoreCase)
+            ? currentExePath
+            : null;
         var scriptPath = Path.Combine(workRoot, "apply_update.ps1");
-        var scriptContent = BuildWindowsUpdaterScript(Environment.ProcessId, sourceDir, installDir, currentExePath, workRoot);
+        var scriptContent = BuildWindowsUpdaterScript(Environment.ProcessId, sourceDir, installDir, targetExePath, workRoot, legacyExePath);
         await File.WriteAllTextAsync(scriptPath, scriptContent, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), cancellationToken).ConfigureAwait(false);
 
         progress?.Report(LocalizationService.Current["UpdateRestarting"]);
@@ -403,9 +409,14 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         string sourceDir,
         string installDir,
         string exePath,
-        string workRoot)
+        string workRoot,
+        string? legacyExePath = null)
     {
         static string EscapePs(string s) => s.Replace("'", "''", StringComparison.Ordinal);
+
+        var removeLegacyLine = !string.IsNullOrWhiteSpace(legacyExePath)
+            ? $"Remove-Item -Path '{EscapePs(legacyExePath)}' -Force -ErrorAction SilentlyContinue\n"
+            : string.Empty;
 
         return $$"""
             $ErrorActionPreference = 'Stop'
@@ -414,7 +425,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
             } catch { }
             Start-Sleep -Milliseconds 400
             Copy-Item -Path '{{EscapePs(sourceDir)}}\*' -Destination '{{EscapePs(installDir)}}' -Recurse -Force
-            Start-Process -FilePath '{{EscapePs(exePath)}}'
+            {{removeLegacyLine}}Start-Process -FilePath '{{EscapePs(exePath)}}'
             try {
                 Remove-Item -Path '{{EscapePs(workRoot)}}' -Recurse -Force -ErrorAction SilentlyContinue
             } catch { }

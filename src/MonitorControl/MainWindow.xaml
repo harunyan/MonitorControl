@@ -994,6 +994,68 @@
                             </ItemsControl>
                         </StackPanel>
 
+                        <!-- 輝度・コントラストの固定値設定 -->
+                        <StackPanel Grid.Row="2" Margin="0,12,0,0">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsSetBrightnessContrastAction}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="180" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="52" />
+                                </Grid.ColumnDefinitions>
+                                <CheckBox Grid.Column="0"
+                                          Content="{Binding [HotkeySetBrightnessLabel], Source={x:Static svc:LocalizationService.Current}}"
+                                          IsChecked="{Binding ApplyTargetBrightness, Mode=TwoWay}"
+                                          VerticalAlignment="Center" />
+                                <Slider Grid.Column="1"
+                                        Minimum="0"
+                                        Maximum="100"
+                                        TickFrequency="1"
+                                        IsSnapToTickEnabled="True"
+                                        IsEnabled="{Binding ApplyTargetBrightness}"
+                                        Value="{Binding TargetBrightnessValue, Mode=TwoWay}"
+                                        VerticalAlignment="Center"
+                                        Margin="10,0" />
+                                <ui:TextBlock Grid.Column="2"
+                                              Text="{Binding TargetBrightnessValue, StringFormat={}{0}%}"
+                                              VerticalAlignment="Center"
+                                              HorizontalAlignment="Right" />
+                            </Grid>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="180" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="52" />
+                                </Grid.ColumnDefinitions>
+                                <CheckBox Grid.Column="0"
+                                          Content="{Binding [HotkeySetContrastLabel], Source={x:Static svc:LocalizationService.Current}}"
+                                          IsChecked="{Binding ApplyTargetContrast, Mode=TwoWay}"
+                                          VerticalAlignment="Center" />
+                                <Slider Grid.Column="1"
+                                        Minimum="0"
+                                        Maximum="100"
+                                        TickFrequency="1"
+                                        IsSnapToTickEnabled="True"
+                                        IsEnabled="{Binding ApplyTargetContrast}"
+                                        Value="{Binding TargetContrastValue, Mode=TwoWay}"
+                                        VerticalAlignment="Center"
+                                        Margin="10,0" />
+                                <ui:TextBlock Grid.Column="2"
+                                              Text="{Binding TargetContrastValue, StringFormat={}{0}%}"
+                                              VerticalAlignment="Center"
+                                              HorizontalAlignment="Right" />
+                            </Grid>
+                        </StackPanel>
+
                         <Grid Grid.Row="3" Margin="0,12,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
