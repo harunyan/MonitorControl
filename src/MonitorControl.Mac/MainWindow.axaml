@@ -208,19 +208,25 @@
                                             Height="{Binding CanvasHeight}">
                                         <Grid RowDefinitions="Auto,*,Auto">
                                             <!-- 上段：プライマリ表示と輝度 -->
-                                            <Grid Grid.Row="0">
-                                                <Border Background="{DynamicResource AppSuccessBrush}"
-                                                        CornerRadius="4"
-                                                        Padding="6,2"
-                                                        HorizontalAlignment="Left"
-                                                        IsVisible="{Binding IsPrimary}">
-                                                    <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[PrimaryBadge]}"
-                                                               Foreground="#FFFFFF"
-                                                               FontSize="11"
-                                                               FontWeight="SemiBold" />
-                                                </Border>
+                                            <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                                                <Viewbox Grid.Column="0"
+                                                         Stretch="Uniform"
+                                                         StretchDirection="DownOnly"
+                                                         HorizontalAlignment="Left"
+                                                         Margin="0,0,4,0">
+                                                    <Border Background="{DynamicResource AppSuccessBrush}"
+                                                            CornerRadius="4"
+                                                            Padding="6,2"
+                                                            IsVisible="{Binding IsPrimary}">
+                                                        <TextBlock Text="{Binding Source={x:Static svc:LocalizationService.Current}, Path=[PrimaryBadge]}"
+                                                                   Foreground="#FFFFFF"
+                                                                   FontSize="11"
+                                                                   FontWeight="SemiBold" />
+                                                    </Border>
+                                                </Viewbox>
 
-                                                <TextBlock Text="{Binding Brightness, StringFormat='☀ {0:0.#}%'}"
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding Brightness, StringFormat='☀ {0:0.#}%'}"
                                                            FontSize="12"
                                                            Foreground="{DynamicResource AppSecondaryTextBrush}"
                                                            HorizontalAlignment="Right"
@@ -247,18 +253,22 @@
                                                 </StackPanel>
                                             </Viewbox>
 
-                                            <!-- 下段：解像度と現在の入力ソース -->
-                                            <StackPanel Grid.Row="2"
-                                                        Orientation="Horizontal"
-                                                        HorizontalAlignment="Center">
-                                                <TextBlock Text="{Binding ResolutionText}"
-                                                           FontSize="11"
-                                                           Foreground="{DynamicResource AppSecondaryTextBrush}" />
-                                                <TextBlock Text="{Binding CurrentInputSourceShort, StringFormat=' | {0}'}"
-                                                           FontSize="11"
-                                                           Foreground="{DynamicResource AppSecondaryTextBrush}"
-                                                           IsVisible="{Binding CurrentInputSourceShort, Converter={StaticResource StringNotEmptyConverter}}" />
-                                            </StackPanel>
+                                            <!-- 下段：解像度と現在の入力ソース（狭い縦表示時は自動縮小） -->
+                                            <Viewbox Grid.Row="2"
+                                                     Stretch="Uniform"
+                                                     StretchDirection="DownOnly"
+                                                     HorizontalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal"
+                                                            HorizontalAlignment="Center">
+                                                    <TextBlock Text="{Binding ResolutionText}"
+                                                               FontSize="11"
+                                                               Foreground="{DynamicResource AppSecondaryTextBrush}" />
+                                                    <TextBlock Text="{Binding CurrentInputSourceShort, StringFormat=' | {0}'}"
+                                                               FontSize="11"
+                                                               Foreground="{DynamicResource AppSecondaryTextBrush}"
+                                                               IsVisible="{Binding CurrentInputSourceShort, Converter={StaticResource StringNotEmptyConverter}}" />
+                                                </StackPanel>
+                                            </Viewbox>
                                         </Grid>
                                     </Border>
                                 </Button>

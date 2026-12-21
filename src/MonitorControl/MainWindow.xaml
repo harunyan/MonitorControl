@@ -352,22 +352,32 @@
 
                                                     <!-- 上段：プライマリ表示と輝度 -->
                                                     <Grid Grid.Row="0">
-                                                        <ui:Badge Appearance="Success"
-                                                                  Content="{Binding [PrimaryBadge], Source={x:Static svc:LocalizationService.Current}}"
-                                                                  HorizontalAlignment="Left">
-                                                            <ui:Badge.Style>
-                                                                <Style TargetType="ui:Badge">
-                                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding IsPrimary}" Value="True">
-                                                                            <Setter Property="Visibility" Value="Visible" />
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </ui:Badge.Style>
-                                                        </ui:Badge>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Viewbox Grid.Column="0"
+                                                                 Stretch="Uniform"
+                                                                 StretchDirection="DownOnly"
+                                                                 HorizontalAlignment="Left"
+                                                                 Margin="0,0,4,0">
+                                                            <ui:Badge Appearance="Success"
+                                                                      Content="{Binding [PrimaryBadge], Source={x:Static svc:LocalizationService.Current}}">
+                                                                <ui:Badge.Style>
+                                                                    <Style TargetType="ui:Badge">
+                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsPrimary}" Value="True">
+                                                                                <Setter Property="Visibility" Value="Visible" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </ui:Badge.Style>
+                                                            </ui:Badge>
+                                                        </Viewbox>
 
-                                                        <ui:TextBlock Text="{Binding Brightness, StringFormat='☀ {0:0.#}%'}"
+                                                        <ui:TextBlock Grid.Column="1"
+                                                                      Text="{Binding Brightness, StringFormat='☀ {0:0.#}%'}"
                                                                       FontSize="12"
                                                                       Foreground="{DynamicResource AppSecondaryTextBrush}"
                                                                       HorizontalAlignment="Right"
@@ -394,28 +404,32 @@
                                                         </StackPanel>
                                                     </Viewbox>
 
-                                                    <!-- 下段：解像度と現在の入力ソース -->
-                                                    <StackPanel Grid.Row="2"
-                                                                Orientation="Horizontal"
-                                                                HorizontalAlignment="Center">
-                                                        <ui:TextBlock Text="{Binding ResolutionText}"
-                                                                      FontSize="11"
-                                                                      Foreground="{DynamicResource AppSecondaryTextBrush}" />
-                                                        <ui:TextBlock Text="{Binding CurrentInputSourceShort, StringFormat=' | {0}'}"
-                                                                      FontSize="11"
-                                                                      Foreground="{DynamicResource AppSecondaryTextBrush}">
-                                                            <ui:TextBlock.Style>
-                                                                <Style TargetType="ui:TextBlock">
-                                                                    <Setter Property="Visibility" Value="Visible" />
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding CurrentInputSourceShort}" Value="">
-                                                                            <Setter Property="Visibility" Value="Collapsed" />
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </ui:TextBlock.Style>
-                                                        </ui:TextBlock>
-                                                    </StackPanel>
+                                                    <!-- 下段：解像度と現在の入力ソース（狭い縦表示時は自動縮小） -->
+                                                    <Viewbox Grid.Row="2"
+                                                             Stretch="Uniform"
+                                                             StretchDirection="DownOnly"
+                                                             HorizontalAlignment="Center">
+                                                        <StackPanel Orientation="Horizontal"
+                                                                    HorizontalAlignment="Center">
+                                                            <ui:TextBlock Text="{Binding ResolutionText}"
+                                                                          FontSize="11"
+                                                                          Foreground="{DynamicResource AppSecondaryTextBrush}" />
+                                                            <ui:TextBlock Text="{Binding CurrentInputSourceShort, StringFormat=' | {0}'}"
+                                                                          FontSize="11"
+                                                                          Foreground="{DynamicResource AppSecondaryTextBrush}">
+                                                                <ui:TextBlock.Style>
+                                                                    <Style TargetType="ui:TextBlock">
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding CurrentInputSourceShort}" Value="">
+                                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </ui:TextBlock.Style>
+                                                            </ui:TextBlock>
+                                                        </StackPanel>
+                                                    </Viewbox>
                                                 </Grid>
                                             </Border>
 
