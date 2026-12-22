@@ -44,11 +44,26 @@ jobs:
           Remove-Item publish-win-x64\*.pdb -Force -ErrorAction SilentlyContinue
           Compress-Archive -Path publish-win-x64\* -DestinationPath "MonitorControl-${{ steps.version.outputs.version }}-win-x64.zip" -Force
 
+      - name: Publish win-x64 framework-dependent
+        shell: pwsh
+        run: |
+          dotnet publish src/MonitorControl/MonitorControl.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained false `
+            -p:PublishSingleFile=true `
+            -p:Version=${{ steps.version.outputs.version }} `
+            -o publish-win-x64-fd
+          Remove-Item publish-win-x64-fd\*.pdb -Force -ErrorAction SilentlyContinue
+          Compress-Archive -Path publish-win-x64-fd\* -DestinationPath "MonitorControl-${{ steps.version.outputs.version }}-win-x64-fd.zip" -Force
+
       - name: Upload win-x64 artifact
         uses: actions/upload-artifact@v4
         with:
           name: win-x64-zip
-          path: MonitorControl-${{ steps.version.outputs.version }}-win-x64.zip
+          path: |
+            MonitorControl-${{ steps.version.outputs.version }}-win-x64.zip
+            MonitorControl-${{ steps.version.outputs.version }}-win-x64-fd.zip
 
   publish-osx-arm64:
     runs-on: macos-latest

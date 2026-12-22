@@ -181,6 +181,68 @@ public sealed class GitHubUpdateServiceTests
         }
     }
 
+    [Fact]
+    public async Task CheckForUpdateAsync_SelectsFrameworkDependentOrSelfContained_BasedOnRuntimeAvailability()
+    {
+        const string json = """
+            {
+              "tag_name": "v99.2.0",
+              "html_url": "https://github.com/harunyan/MonitorControl/releases/tag/v99.2.0",
+              "assets": [
+                {
+                  "name": "MonitorControl-99.2.0-win-x64.zip",
+                  "browser_download_url": "https://example.com/win-sc.zip"
+                },
+                {
+                  "name": "MonitorControl-99.2.0-win-x64-fd.zip",
+                  "browser_download_url": "https://example.com/win-fd.zip"
+                }
+              ]
+            }
+            """;
+
+        using (var withRuntime = new GitHubUpdateService(new StubHttpMessageHandler(HttpStatusCode.OK, json), () => true))
+        {
+            var info = await withRuntime.CheckForUpdateAsync();
+            Assert.NotNull(info);
+            Assert.Equal("https://example.com/win-fd.zip", info.DownloadUrl);
+        }
+
+        using (var withoutRuntime = new GitHubUpdateService(new StubHttpMessageHandler(HttpStatusCode.OK, json), () => false))
+        {
+            var info = await withoutRuntime.CheckForUpdateAsync();
+            Assert.NotNull(info);
+            Assert.Equal("https://example.com/win-sc.zip", info.DownloadUrl);
+        }
+    }
+
+    [Fact]
+    public void IsWindowsDesktopRuntimeInstalled_DetectsSharedRuntimeAndHostFxr()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "mc-dotnet-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Assert.False(GitHubUpdateService.IsWindowsDesktopRuntimeInstalled(root, 10));
+
+            Directory.CreateDirectory(Path.Combine(root, "shared", "Microsoft.WindowsDesktop.App", "9.0.5"));
+            Directory.CreateDirectory(Path.Combine(root, "host", "fxr", "9.0.5"));
+            Assert.False(GitHubUpdateService.IsWindowsDesktopRuntimeInstalled(root, 10));
+
+            Directory.CreateDirectory(Path.Combine(root, "shared", "Microsoft.WindowsDesktop.App", "10.0.1"));
+            Assert.False(GitHubUpdateService.IsWindowsDesktopRuntimeInstalled(root, 10));
+
+            Directory.CreateDirectory(Path.Combine(root, "host", "fxr", "10.0.1"));
+            Assert.True(GitHubUpdateService.IsWindowsDesktopRuntimeInstalled(root, 10));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
     private sealed class StubHttpMessageHandler(HttpStatusCode statusCode, string body) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

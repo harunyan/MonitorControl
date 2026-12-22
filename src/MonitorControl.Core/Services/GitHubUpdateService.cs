@@ -18,6 +18,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         "https://api.github.com/repos/harunyan/MonitorControl/releases/latest";
 
     private readonly HttpClient _httpClient;
+    private readonly Func<bool> _isWindowsDesktopRuntimeInstalled;
     private bool _disposed;
 
     /// <summary>
@@ -29,10 +30,13 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
     }
 
     /// <summary>
-    /// テスト用 HTTP ハンドラを指定して GitHubUpdateService を初期化します。
+    /// テスト用 HTTP ハンドラおよびランタイム判定デリゲートを指定して GitHubUpdateService を初期化します。
     /// </summary>
-    internal GitHubUpdateService(HttpMessageHandler messageHandler)
+    internal GitHubUpdateService(
+        HttpMessageHandler messageHandler,
+        Func<bool>? isWindowsDesktopRuntimeInstalled = null)
     {
+        _isWindowsDesktopRuntimeInstalled = isWindowsDesktopRuntimeInstalled ?? IsWindowsDesktopRuntime10Installed;
         _httpClient = new HttpClient(messageHandler)
         {
             Timeout = TimeSpan.FromSeconds(15)
@@ -74,7 +78,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
                 return null;
             }
 
-            var downloadUrl = FindZipAssetUrl(root);
+            var downloadUrl = FindZipAssetUrl(root, _isWindowsDesktopRuntimeInstalled());
             if (string.IsNullOrWhiteSpace(downloadUrl))
             {
                 return null;
@@ -306,7 +310,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
             .FirstOrDefault();
     }
 
-    private static string? FindZipAssetUrl(JsonElement root)
+    private static string? FindZipAssetUrl(JsonElement root, bool preferFrameworkDependent)
     {
         if (!root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
         {
@@ -318,7 +322,15 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
             return FindMacZipAssetUrl(assets);
         }
 
+        return FindWindowsZipAssetUrl(assets, preferFrameworkDependent);
+    }
+
+    internal static string? FindWindowsZipAssetUrl(JsonElement assets, bool preferFrameworkDependent)
+    {
+        string? fdZip = null;
+        string? selfContainedZip = null;
         string? fallbackZip = null;
+
         foreach (var asset in assets.EnumerateArray())
         {
             var name = asset.TryGetProperty("name", out var nameProp) ? nameProp.GetString() : null;
@@ -336,15 +348,80 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
                 continue;
             }
 
+            var isFrameworkDependent = name.EndsWith("-fd.zip", StringComparison.OrdinalIgnoreCase);
             if (name.Contains("win-x64", StringComparison.OrdinalIgnoreCase))
             {
-                return url;
+                if (isFrameworkDependent)
+                {
+                    fdZip ??= url;
+                }
+                else
+                {
+                    selfContainedZip ??= url;
+                }
             }
-
-            fallbackZip ??= url;
+            else if (!isFrameworkDependent)
+            {
+                fallbackZip ??= url;
+            }
         }
 
-        return fallbackZip;
+        if (preferFrameworkDependent)
+        {
+            return fdZip ?? selfContainedZip ?? fallbackZip;
+        }
+
+        return selfContainedZip ?? fallbackZip ?? fdZip;
+    }
+
+    internal static bool IsWindowsDesktopRuntime10Installed()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+
+        var candidates = new[]
+        {
+            Environment.GetEnvironmentVariable("DOTNET_ROOT"),
+            Environment.GetEnvironmentVariable("ProgramW6432") is { Length: > 0 } pw64
+                ? Path.Combine(pw64, "dotnet")
+                : null,
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet")
+        };
+
+        foreach (var root in candidates.Where(p => !string.IsNullOrWhiteSpace(p)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (IsWindowsDesktopRuntimeInstalled(root, 10))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    internal static bool IsWindowsDesktopRuntimeInstalled(string? dotnetRoot, int majorVersion)
+    {
+        if (string.IsNullOrWhiteSpace(dotnetRoot))
+        {
+            return false;
+        }
+
+        var desktopAppDir = Path.Combine(dotnetRoot, "shared", "Microsoft.WindowsDesktop.App");
+        var hostFxrDir = Path.Combine(dotnetRoot, "host", "fxr");
+        if (!Directory.Exists(desktopAppDir) || !Directory.Exists(hostFxrDir))
+        {
+            return false;
+        }
+
+        var prefix = $"{majorVersion}.";
+        var hasDesktopRuntime = Directory.EnumerateDirectories(desktopAppDir)
+            .Any(dir => Path.GetFileName(dir).StartsWith(prefix, StringComparison.Ordinal));
+        var hasHostFxr = Directory.EnumerateDirectories(hostFxrDir)
+            .Any(dir => Path.GetFileName(dir).StartsWith(prefix, StringComparison.Ordinal));
+
+        return hasDesktopRuntime && hasHostFxr;
     }
 
     internal static string? FindMacZipAssetUrl(JsonElement assets)
