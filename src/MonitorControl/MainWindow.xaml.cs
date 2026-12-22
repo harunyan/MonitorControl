@@ -122,6 +122,23 @@ public partial class MainWindow : FluentWindow
         SystemCommands.ShowSystemMenu(this, screenPoint);
     }
 
+    private void MinimizeButton_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState.Minimized;
+    }
+
+    private void MaximizeRestoreButton_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState == WindowState.Maximized
+            ? WindowState.Normal
+            : WindowState.Maximized;
+    }
+
+    private void CloseButton_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
+    }
+
     private void OnWindowChromeChanged(object? sender, EventArgs e)
     {
         ApplyNativeCaptionChrome();
@@ -144,9 +161,9 @@ public partial class MainWindow : FluentWindow
                     chrome.CaptionHeight = 32;
                 }
 
-                if (!chrome.UseAeroCaptionButtons)
+                if (chrome.UseAeroCaptionButtons)
                 {
-                    chrome.UseAeroCaptionButtons = true;
+                    chrome.UseAeroCaptionButtons = false;
                 }
             }
 
@@ -164,13 +181,14 @@ public partial class MainWindow : FluentWindow
 
     private nint WindowProcHook(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
     {
-        // FluentWindow / WindowChrome が WS_SYSMENU を外した場合でもタスクバーのシステムメニューを維持する
+        // タスクバーのシステムメニューを維持しつつ、DWM ネイティブボタンの二重描画を防ぐため WS_DLGFRAME を外す
         if (msg == WmStyleChanging && wParam == GwlStyle && lParam != nint.Zero)
         {
             var styles = Marshal.PtrToStructure<StyleStruct>(lParam);
-            if ((styles.StyleNew & WsSysMenu) == 0)
+            var desired = (styles.StyleNew & ~WsDlgFrame) | WsSysMenu;
+            if (desired != styles.StyleNew)
             {
-                styles.StyleNew |= WsSysMenu;
+                styles.StyleNew = desired;
                 Marshal.StructureToPtr(styles, lParam, fDeleteOld: false);
             }
         }
@@ -181,7 +199,7 @@ public partial class MainWindow : FluentWindow
     private static void EnsureSystemMenuStyle(nint hwnd)
     {
         var currentStyle = GetWindowLongPtr(hwnd, GwlStyle);
-        var updatedStyle = currentStyle | (nint)WsSysMenu;
+        var updatedStyle = (currentStyle & ~(nint)WsDlgFrame) | (nint)WsSysMenu;
         if (updatedStyle != currentStyle)
         {
             _ = SetWindowLongPtr(hwnd, GwlStyle, updatedStyle);
@@ -533,6 +551,7 @@ public partial class MainWindow : FluentWindow
     private const int GwlStyle = -16;
     private const int WmStyleChanging = 0x007C;
     private const uint WsSysMenu = 0x00080000;
+    private const uint WsDlgFrame = 0x00400000;
     private const uint SwpNoSize = 0x0001;
     private const uint SwpNoMove = 0x0002;
     private const uint SwpNoZOrder = 0x0004;

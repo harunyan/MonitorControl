@@ -74,7 +74,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// ウィンドウタイトルを取得します。
     /// </summary>
     [ObservableProperty]
-    private string _applicationTitle = "MonitorControl";
+    private string _applicationTitle = "MoniCon";
 
     /// <summary>
     /// 現在のステータス説明を取得します。
