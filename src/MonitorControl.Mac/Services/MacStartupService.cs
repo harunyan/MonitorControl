@@ -64,4 +64,35 @@ public sealed class MacStartupService : IStartupService
 
         File.WriteAllText(PlistPath, plistContent, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
+
+    /// <summary>
+    /// ログイン時自動起動が有効な場合、登録済みの実行ファイルパスが現在のパスと異なれば最新パスへ同期します。
+    /// </summary>
+    public void SyncRegisteredPathIfEnabled()
+    {
+        if (!IsEnabled)
+        {
+            return;
+        }
+
+        var processPath = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(processPath))
+        {
+            return;
+        }
+
+        try
+        {
+            var currentContent = File.ReadAllText(PlistPath);
+            var escapedPath = SecurityElement.Escape(processPath) ?? processPath;
+            if (!currentContent.Contains($"<string>{escapedPath}</string>", StringComparison.Ordinal))
+            {
+                SetEnabled(true);
+            }
+        }
+        catch
+        {
+            // 読み込み失敗時は起動処理を妨げない
+        }
+    }
 }

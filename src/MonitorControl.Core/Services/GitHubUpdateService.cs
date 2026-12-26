@@ -174,7 +174,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         if (string.IsNullOrWhiteSpace(currentProcessPath)
             || string.Equals(Path.GetFileNameWithoutExtension(currentProcessPath), "dotnet", StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException("更新対象はビルド済みの MonitorControl.app または単一実行ファイルのみ対応しています。");
+            throw new InvalidOperationException("更新対象はビルド済みの MoniCon.app / MonitorControl.app または単一実行ファイルのみ対応しています。");
         }
 
         var targetAppBundle = TryResolveMacAppBundlePath(currentProcessPath);
@@ -200,16 +200,26 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
                 .FirstOrDefault();
             if (extractedApp is not null)
             {
+                // 旧 MonitorControl.app から新 MoniCon.app へバンドル名が変わった場合も自動で移行する
+                var parentDir = Path.GetDirectoryName(targetAppBundle);
+                var desiredTargetApp = !string.IsNullOrWhiteSpace(parentDir)
+                    ? Path.Combine(parentDir, Path.GetFileName(extractedApp))
+                    : targetAppBundle;
+                var legacyApp = !string.Equals(targetAppBundle, desiredTargetApp, StringComparison.OrdinalIgnoreCase)
+                    ? targetAppBundle
+                    : null;
+
                 scriptContent = BuildMacAppUpdaterScript(
                     Environment.ProcessId,
                     extractedApp,
-                    targetAppBundle,
-                    workRoot);
+                    desiredTargetApp,
+                    workRoot,
+                    legacyApp);
             }
             else
             {
                 var extractedBinary = FindMacBinary(extractDir)
-                    ?? throw new InvalidDataException("更新パッケージ内に MonitorControl.app または実行ファイルが見つかりませんでした。");
+                    ?? throw new InvalidDataException("更新パッケージ内に MoniCon.app または実行ファイルが見つかりませんでした。");
                 scriptContent = BuildMacBinaryUpdaterScript(
                     Environment.ProcessId,
                     extractedBinary,
@@ -305,7 +315,8 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
 
     internal static string? FindMacBinary(string extractDir)
     {
-        return Directory.EnumerateFiles(extractDir, "MonitorControl", SearchOption.AllDirectories)
+        return Directory.EnumerateFiles(extractDir, "MoniCon", SearchOption.AllDirectories)
+            .Concat(Directory.EnumerateFiles(extractDir, "MonitorControl", SearchOption.AllDirectories))
             .Concat(Directory.EnumerateFiles(extractDir, "MonitorControl.Mac", SearchOption.AllDirectories))
             .FirstOrDefault();
     }
@@ -516,11 +527,15 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         int targetPid,
         string sourceApp,
         string targetApp,
-        string workRoot)
+        string workRoot,
+        string? legacyApp = null)
     {
         var sApp = EscapeBashSingleQuoted(sourceApp);
         var tApp = EscapeBashSingleQuoted(targetApp);
         var wRoot = EscapeBashSingleQuoted(workRoot);
+        var removeLegacyLine = !string.IsNullOrWhiteSpace(legacyApp)
+            ? $"rm -rf '{EscapeBashSingleQuoted(legacyApp)}'\n"
+            : string.Empty;
 
         return $$"""
             #!/usr/bin/env bash
@@ -534,7 +549,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
             sleep 0.4
             rm -rf '{{tApp}}'
             /usr/bin/ditto '{{sApp}}' '{{tApp}}'
-            /usr/bin/xattr -dr com.apple.quarantine '{{tApp}}' >/dev/null 2>&1 || true
+            {{removeLegacyLine}}/usr/bin/xattr -dr com.apple.quarantine '{{tApp}}' >/dev/null 2>&1 || true
             /usr/bin/open -n '{{tApp}}'
             rm -rf '{{wRoot}}' >/dev/null 2>&1 || true
             """;

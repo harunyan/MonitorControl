@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Directory.Build.props のバージョンを用いて MonitorControl.Mac を単一実行ファイル化し、
-# macOS 用の MonitorControl.app バンドルを生成します。
+# macOS 用の MoniCon.app バンドルを生成します。
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
@@ -61,14 +61,16 @@ if [[ -z "${VERSION}" ]]; then
 fi
 
 PUBLISH_DIR="${OUTPUT_ROOT}/publish-${RID}"
-APP_DIR="${OUTPUT_ROOT}/MonitorControl.app"
+APP_NAME="MoniCon"
+APP_BUNDLE_NAME="${APP_NAME}.app"
+APP_DIR="${OUTPUT_ROOT}/${APP_BUNDLE_NAME}"
 CONTENTS_DIR="${APP_DIR}/Contents"
 MACOS_DIR="${CONTENTS_DIR}/MacOS"
 RESOURCES_DIR="${CONTENTS_DIR}/Resources"
 
 BINARY_SRC="${PUBLISH_DIR}/MonitorControl.Mac"
-ZIP_PATH="${OUTPUT_ROOT}/MonitorControl-${VERSION}-${RID}.zip"
-DMG_PATH="${OUTPUT_ROOT}/MonitorControl-${VERSION}-${RID}.dmg"
+ZIP_PATH="${OUTPUT_ROOT}/${APP_NAME}-${VERSION}-${RID}.zip"
+DMG_PATH="${OUTPUT_ROOT}/${APP_NAME}-${VERSION}-${RID}.dmg"
 if [[ "${DMG_ONLY}" != "true" ]]; then
     echo "==> MonitorControl.Mac v${VERSION} (${RID}) を単一ファイルとして公開しています..."
     dotnet publish "${PROJECT_PATH}" \
@@ -86,12 +88,12 @@ if [[ "${DMG_ONLY}" != "true" ]]; then
         exit 1
     fi
 
-    echo "==> MonitorControl.app バンドルを構築しています..."
+    echo "==> ${APP_BUNDLE_NAME} バンドルを構築しています..."
     rm -rf "${APP_DIR}"
     mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
 
-    cp "${BINARY_SRC}" "${MACOS_DIR}/MonitorControl"
-    chmod +x "${MACOS_DIR}/MonitorControl"
+    cp "${BINARY_SRC}" "${MACOS_DIR}/${APP_NAME}"
+    chmod +x "${MACOS_DIR}/${APP_NAME}"
 
     # macOS 専用 icns アイコンを配置する（未配置時は app.ico から変換）
     if [[ -f "${ICNS_PATH}" ]]; then
@@ -114,9 +116,9 @@ if [[ "${DMG_ONLY}" != "true" ]]; then
     <key>CFBundleDevelopmentRegion</key>
     <string>ja</string>
     <key>CFBundleDisplayName</key>
-    <string>MonitorControl</string>
+    <string>MoniCon</string>
     <key>CFBundleExecutable</key>
-    <string>MonitorControl</string>
+    <string>MoniCon</string>
     <key>CFBundleIconFile</key>
     <string>app.icns</string>
     <key>CFBundleIdentifier</key>
@@ -124,7 +126,7 @@ if [[ "${DMG_ONLY}" != "true" ]]; then
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>MonitorControl</string>
+    <string>MoniCon</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -145,7 +147,7 @@ PLIST
             codesign --force --timestamp --options runtime \
                 --entitlements "${ENTITLEMENTS_PATH}" \
                 --sign "${SIGNING_IDENTITY}" \
-                "${MACOS_DIR}/MonitorControl"
+                "${MACOS_DIR}/${APP_NAME}"
             codesign --force --timestamp --options runtime \
                 --entitlements "${ENTITLEMENTS_PATH}" \
                 --sign "${SIGNING_IDENTITY}" \
@@ -168,7 +170,7 @@ DMG_BG_PATH="${SCRIPT_DIR}/dmg-background.png"
 if command -v hdiutil >/dev/null 2>&1; then
     echo "==> 配布用 DMG を生成しています..."
     RW_DMG="${OUTPUT_ROOT}/rw-${RID}-$$.dmg"
-    VOLUME_NAME="MonitorControl"
+    VOLUME_NAME="${APP_NAME}"
     MOUNT_DIR="/Volumes/${VOLUME_NAME}"
     rm -f "${RW_DMG}" "${DMG_PATH}"
 
@@ -179,7 +181,7 @@ if command -v hdiutil >/dev/null 2>&1; then
     hdiutil create -size 220m -fs HFS+ -volname "${VOLUME_NAME}" -ov "${RW_DMG}" >/dev/null
     hdiutil attach "${RW_DMG}" -readwrite -noverify -noautoopen >/dev/null
 
-    ditto "${APP_DIR}" "${MOUNT_DIR}/MonitorControl.app"
+    ditto "${APP_DIR}" "${MOUNT_DIR}/${APP_BUNDLE_NAME}"
     ln -s /Applications "${MOUNT_DIR}/Applications"
 
     if [[ -f "${DMG_BG_PATH}" ]]; then
@@ -204,7 +206,7 @@ tell application "Finder"
         if exists file ".background:background.png" then
             set background picture of viewOptions to file ".background:background.png"
         end if
-        set position of item "MonitorControl.app" of container window to {165, 195}
+        set position of item "${APP_BUNDLE_NAME}" of container window to {165, 195}
         set position of item "Applications" of container window to {435, 195}
         close
         open

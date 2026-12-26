@@ -39,6 +39,11 @@ public partial class App : Application
             var settingsService = _serviceProvider.GetRequiredService<ISettingsService>();
             LocalizationService.Current.SetLanguage(settingsService.Current.Language);
 
+            if (_serviceProvider.GetRequiredService<IStartupService>() is MacStartupService macStartup)
+            {
+                macStartup.SyncRegisteredPathIfEnabled();
+            }
+
             var themeService = _serviceProvider.GetRequiredService<IThemeService>();
             themeService.ApplyTheme(settingsService.Current.Theme);
 
@@ -108,7 +113,7 @@ public partial class App : Application
 
     private void InitializeTrayIcon(IClassicDesktopStyleApplicationLifetime desktop, MainWindowViewModel viewModel)
     {
-        var showItem = new NativeMenuItem("MonitorControl を開く");
+        var showItem = new NativeMenuItem("MoniCon を開く");
         showItem.Click += (_, _) => ShowMainWindow();
 
         var refreshItem = new NativeMenuItem("モニター再検出");
@@ -131,7 +136,7 @@ public partial class App : Application
         _trayIcon = new TrayIcon
         {
             Icon = new WindowIcon(iconStream),
-            ToolTipText = "MonitorControl",
+            ToolTipText = "MoniCon",
             Menu = menu,
             IsVisible = true
         };

@@ -15,10 +15,10 @@ if ([string]::IsNullOrWhiteSpace($Version)) {
     $Version = $props.Project.PropertyGroup.VersionPrefix | Where-Object { $_ } | Select-Object -First 1
 }
 
-$url = "https://github.com/harunyan/MonitorControl/releases/download/$Version/MonitorControl-$Version-win-x64-fd.zip"
+$url = "https://github.com/harunyan/MonitorControl/releases/download/$Version/MoniCon-$Version-win-x64-fd.zip"
 
 if ([string]::IsNullOrWhiteSpace($ZipPath)) {
-    $tempZip = Join-Path $env:TEMP "MonitorControl-$Version-win-x64-fd.zip"
+    $tempZip = Join-Path $env:TEMP "MoniCon-$Version-win-x64-fd.zip"
     Write-Host "Downloading $url ..."
     Invoke-WebRequest -Uri $url -OutFile $tempZip
     $sha256 = (Get-FileHash -Path $tempZip -Algorithm SHA256).Hash.ToUpperInvariant()

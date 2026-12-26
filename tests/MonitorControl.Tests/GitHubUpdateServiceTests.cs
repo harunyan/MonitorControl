@@ -156,9 +156,11 @@ public sealed class GitHubUpdateServiceTests
         Assert.Contains(@"Remove-Item -Path 'C:\dst\MonitorControl.exe' -Force", winMigrateScript);
         Assert.Contains(@"Start-Process -FilePath 'C:\dst\MoniCon.exe'", winMigrateScript);
 
-        var macAppScript = GitHubUpdateService.BuildMacAppUpdaterScript(456, "/tmp/src'app", "/Applications/MonitorControl.app", "/tmp/work");
+        var macAppScript = GitHubUpdateService.BuildMacAppUpdaterScript(456, "/tmp/src'app", "/Applications/MoniCon.app", "/tmp/work", "/Applications/MonitorControl.app");
         Assert.Contains("kill -0 456", macAppScript);
         Assert.Contains("/usr/bin/ditto", macAppScript);
+        Assert.Contains("rm -rf '/Applications/MonitorControl.app'", macAppScript);
+        Assert.Contains("/usr/bin/open -n '/Applications/MoniCon.app'", macAppScript);
 
         var macBinScript = GitHubUpdateService.BuildMacBinaryUpdaterScript(789, "/tmp/srcBin", "/usr/local/bin/MonitorControl", null, "/tmp/work");
         Assert.Contains("kill -0 789", macBinScript);
